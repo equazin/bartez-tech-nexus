@@ -17,9 +17,11 @@
  */
 
 const BASE_DE_PRODUCCION = "https://apis.andreani.com";
-const ESPERA_MS = 20_000;
+const ESPERA_MS = 10_000;
 /** El token dura 24 horas; se renueva antes, por las dudas. */
 const VIDA_DEL_TOKEN_MS = 20 * 60 * 60 * 1000;
+/** Si Andreani rechaza el usuario y la contraseña, no se insiste hasta pasado este tiempo (que no bloqueen el usuario). */
+const PAUSA_TRAS_RECHAZO_MS = 30 * 60 * 1000;
 const MAXIMO_DE_MOVIMIENTOS = 40;
 
 export const ENLACE_PUBLICO = "https://www.andreani.com/envio/";
@@ -33,6 +35,9 @@ function base(): string {
   return url.replace(/\/+$/, "");
 }
 
+/** Andreani rechazó el usuario y la contraseña de la API: no tiene sentido seguir con las demás compras. */
+export class ErrorDeCredencialesDeAndreani extends Error {}
+
 // ── Números y enlaces ───────────────────────────────────────────────────────
 
 /**
@@ -42,7 +47,7 @@ function base(): string {
  */
 export function numeroDeAndreani(texto: string | null | undefined): string | null {
   const limpio = (texto ?? "").trim();
-  if (!limpio) return null;
+  if (!limpio || limpio.length > 200) return null;
   const enLink =
     /andreani\.com\/[^\s]*?envio\/([A-Za-z0-9]+)/i.exec(limpio) ??
     /informacionEnvio\/([A-Za-z0-9]+)/i.exec(limpio) ??
@@ -55,6 +60,14 @@ export const enlaceDeAndreani = (numero: string): string => `${ENLACE_PUBLICO}${
 
 const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA" };
 
+const SEGUIMIENTO_EN_BLANCO = {
+  envio_estado: null,
+  envio_estado_en: null,
+  envio_movimientos: null,
+  envio_consultado_en: null,
+  envio_consulta_error: null,
+} as const;
+
 interface EnvioGuardado {
   shipping_provider?: string | null;
   tracking_number?: string | null;
@@ -64,7 +77,7 @@ interface EnvioGuardado {
  * Lo que se suma a un cambio del panel cuando se carga a mano el transporte o el seguimiento de una compra de la tienda:
  * - Andreani: el seguimiento queda como número (si se pegó el link, se saca de ahí), el link va a envio_seguimiento_url
  *   (el botón "Seguir el envío" de los mails y de la página de la compra) y el transporte se llama Andreani.
- * - OCA: el transporte se llama OCA. Otro y logística propia: sin link.
+ * - OCA: el transporte se llama OCA. Otro y logística propia: sin link (el transporte que se cotizó queda como estaba).
  * - Si cambió el transporte o el número, se borra lo último que se supo del envío: lo vuelve a llenar la consulta.
  * Sin transporte ni seguimiento en el cambio, no suma nada.
  */
@@ -74,64 +87,62 @@ export function datosDelEnvioCargadoAMano(cambios: EnvioGuardado, guardado: Envi
   if (!["andreani", "oca", "otro", "propio"].includes(proveedor)) return {};
 
   const seguimiento = cambios.tracking_number !== undefined ? cambios.tracking_number : guardado.tracking_number;
-  const extra: Record<string, unknown> = {};
-  if (NOMBRE_DEL_TRANSPORTE[proveedor]) extra.shipping_transport = NOMBRE_DEL_TRANSPORTE[proveedor];
-
-  let numero: string | null = null;
-  if (proveedor === "andreani") {
-    numero = numeroDeAndreani(seguimiento);
-    if (numero) extra.tracking_number = numero;
-    extra.envio_seguimiento_url = numero ? enlaceDeAndreani(numero) : null;
-  } else {
-    extra.envio_seguimiento_url = null;
-  }
-
+  const numero = proveedor === "andreani" ? numeroDeAndreani(seguimiento) : null;
   const proveedorGuardado = (guardado.shipping_provider ?? "").trim().toLowerCase();
   const numeroGuardado = proveedorGuardado === "andreani" ? numeroDeAndreani(guardado.tracking_number) : null;
-  if (proveedorGuardado !== proveedor || numero !== numeroGuardado) {
-    Object.assign(extra, {
-      envio_estado: null,
-      envio_estado_en: null,
-      envio_movimientos: null,
-      envio_consultado_en: null,
-      envio_consulta_error: null,
-    });
-  }
-  return extra;
+  const cambioElEnvio = proveedorGuardado !== proveedor || numero !== numeroGuardado;
+
+  return {
+    ...(NOMBRE_DEL_TRANSPORTE[proveedor] ? { shipping_transport: NOMBRE_DEL_TRANSPORTE[proveedor] } : {}),
+    ...(numero ? { tracking_number: numero } : {}),
+    envio_seguimiento_url: numero ? enlaceDeAndreani(numero) : null,
+    ...(cambioElEnvio ? SEGUIMIENTO_EN_BLANCO : {}),
+  };
 }
 
 // ── Acceso a la API ─────────────────────────────────────────────────────────
 
 let tokenEnMemoria: { valor: string; vence: number } | null = null;
 let loginEnCurso: Promise<string> | null = null;
+let loginRechazado: { hasta: number; mensaje: string } | null = null;
+
+/** Lo que le queda a una consulta: nunca más que ESPERA_MS ni más allá de `limite` (el tope de la función). */
+function senal(limite?: number): AbortSignal {
+  const queda = limite === undefined ? ESPERA_MS : Math.min(ESPERA_MS, limite - Date.now());
+  return AbortSignal.timeout(Math.max(queda, 1_000));
+}
 
 /** El token de la API. Si dos consultas lo piden a la vez, comparten el mismo login. */
-async function token(renovar = false): Promise<string> {
+async function token(renovar: boolean, limite?: number): Promise<string> {
+  if (loginRechazado && loginRechazado.hasta > Date.now()) throw new ErrorDeCredencialesDeAndreani(loginRechazado.mensaje);
   if (!renovar && tokenEnMemoria && tokenEnMemoria.vence > Date.now()) return tokenEnMemoria.valor;
   if (loginEnCurso) return loginEnCurso;
-  loginEnCurso = pedirToken().finally(() => {
+  loginEnCurso = pedirToken(limite).finally(() => {
     loginEnCurso = null;
   });
   return loginEnCurso;
 }
 
-async function pedirToken(): Promise<string> {
+async function pedirToken(limite?: number): Promise<string> {
   const usuario = process.env.ANDREANI_USUARIO?.trim();
   const clave = process.env.ANDREANI_CLAVE?.trim();
-  if (!usuario || !clave) throw new Error("Faltan ANDREANI_USUARIO y ANDREANI_CLAVE en las variables de entorno.");
+  if (!usuario || !clave) throw new ErrorDeCredencialesDeAndreani("Faltan ANDREANI_USUARIO y ANDREANI_CLAVE en las variables de entorno.");
 
   const respuesta = await fetch(`${base()}/login`, {
     method: "GET",
     headers: { Authorization: `Basic ${Buffer.from(`${usuario}:${clave}`).toString("base64")}`, Accept: "application/json" },
-    signal: AbortSignal.timeout(ESPERA_MS),
+    signal: senal(limite),
   });
   if (!respuesta.ok) {
     tokenEnMemoria = null;
     if (respuesta.status === 401 || respuesta.status === 403) {
-      throw new Error(`Andreani rechazó el usuario y la contraseña de la API (${respuesta.status}). Revisá ANDREANI_USUARIO y ANDREANI_CLAVE.`);
+      const mensaje = `Andreani rechazó el usuario y la contraseña de la API (${respuesta.status}). Revisá ANDREANI_USUARIO y ANDREANI_CLAVE.`;
+      loginRechazado = { hasta: Date.now() + PAUSA_TRAS_RECHAZO_MS, mensaje };
+      throw new ErrorDeCredencialesDeAndreani(mensaje);
     }
     throw new Error(`El login de Andreani respondió ${respuesta.status}.`);
   }
+  loginRechazado = null;
   let valor = respuesta.headers.get("x-authorization-token")?.trim() ?? "";
   if (!valor) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { token?: string } | null;
@@ -143,22 +154,26 @@ async function pedirToken(): Promise<string> {
 }
 
 /** GET a la API con el token. Devuelve null si Andreani no conoce el envío (404). Ante un 401 renueva el token una vez. */
-async function pedirJson<T>(ruta: string): Promise<T | null> {
+async function pedirJson<T>(ruta: string, limite?: number): Promise<T | null> {
   for (let intento = 0; intento < 2; intento++) {
     const respuesta = await fetch(`${base()}${ruta}`, {
       method: "GET",
-      headers: { "x-authorization-token": await token(intento > 0), Accept: "application/json" },
-      signal: AbortSignal.timeout(ESPERA_MS),
+      headers: { "x-authorization-token": await token(intento > 0, limite), Accept: "application/json" },
+      signal: senal(limite),
     });
     if (respuesta.status === 404) return null;
     if (respuesta.status === 401 && intento === 0) continue;
     if (!respuesta.ok) {
       const texto = (await respuesta.text().catch(() => "")).replace(/\s+/g, " ").trim();
-      throw new Error(`Andreani respondió ${respuesta.status}${texto && !texto.startsWith("<") ? `: ${texto.slice(0, 200)}` : ""}`);
+      throw new Error(`Andreani respondió ${respuesta.status}${texto && texto.startsWith("{") ? `: ${texto.slice(0, 200)}` : ""}`);
     }
     const texto = await respuesta.text();
     if (!texto.trim()) return null;
-    return JSON.parse(texto) as T;
+    try {
+      return JSON.parse(texto) as T;
+    } catch {
+      throw new Error(`Andreani respondió algo que no se puede leer (${respuesta.status}). Puede estar en mantenimiento.`);
+    }
   }
   throw new Error("Andreani no aceptó el token de la API.");
 }
@@ -188,16 +203,33 @@ export function fechaDeAndreani(texto: string | null): string | null {
   return Number.isNaN(fecha.getTime()) ? null : fecha.toISOString();
 }
 
-const comparable = (texto: string | null): string =>
+/** Sin acentos, sin espacios ni signos y en minúscula: "Logística Inversa" → "logisticainversa". */
+const comparable = (texto: string | null | undefined): string =>
   (texto ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z]/g, "");
 
-const CICLOS_DE_IDA = new Set(["distribution", "directo", "resend", "reenvio"]);
-const CICLOS_DE_VUELTA = new Set(["drop", "devolucion", "logisticainversa", "rescate", "siniestro"]);
-const EVENTOS_DE_VUELTA = new Set(["envionoentregado", "solicitudderescate", "rescate", "siniestro", "destruccion"]);
+const conjunto = (...nombres: string[]) => new Set(nombres.map(comparable));
+
+const CICLOS_DE_IDA = conjunto("Distribution", "Directo", "Resend", "Reenvio");
+const CICLOS_DE_VUELTA = conjunto("Drop", "Devolucion", "Logistica Inversa", "Rescate", "Siniestro");
+/** Eventos que dicen que el envío no llega al comprador y empieza a volver. */
+const EVENTOS_DE_VUELTA = conjunto("EnvioNoEntregado", "SolicitudDeRescate", "Rescate", "Siniestro", "Destruccion", "PedidoDeDestruccion");
+/** Trámites que pasan después de la entrega (remito, rendición, constancia): no cambian dónde está el envío. */
+const EVENTOS_ADMINISTRATIVOS = conjunto(
+  "RemitoDigitalizado",
+  "ConstanciaElectronica",
+  "EnvioEnInformeDeRendicion",
+  "InicioCicloDeRendicion",
+  "EnvioRendido",
+  "Impresion",
+  "CierreDeEntidad",
+);
+
+const esCicloDeIda = (ciclo: string | null) => CICLOS_DE_IDA.has(comparable(ciclo));
+const esCicloDeVuelta = (ciclo: string | null) => CICLOS_DE_VUELTA.has(comparable(ciclo));
 
 export interface MovimientoDeAndreani {
   fecha: string | null;
@@ -213,42 +245,47 @@ export interface MovimientoDeAndreani {
 }
 
 /** Los eventos más comunes, en palabras de todos los días. Los demás usan el estado que manda Andreani. */
-const EVENTO_EN_PALABRAS: Record<string, string> = {
-  ordendeenviosolicitada: "Pendiente de ingreso a Andreani",
-  ordendeenviocreada: "Pendiente de ingreso a Andreani",
-  admision: "Ingresó a Andreani",
-  altaautomatica: "Ingresó a Andreani",
-  altamanual: "Ingresó a Andreani",
-  altaremota: "Pendiente de ingreso a Andreani",
-  envioconsolidado: "En viaje",
-  enviodespachado: "En viaje",
-  expedicionhojaderutacabecera: "En viaje",
-  expedicionhojaderutadeviaje: "En viaje",
-  recepcionensucursaldestino: "Llegó a la sucursal de destino",
-  distribucion: "Salió a distribución",
-  visita: "Visita al domicilio",
-  comienzocustodiaensucursal: "Espera en la sucursal para que lo retiren",
-  asignacionacaja: "Espera en la sucursal para que lo retiren",
-  incorporarmarcadecustodia: "Espera en la sucursal para que lo retiren",
-  fincustodiaensucursal: "Terminó la espera en la sucursal",
-  envioentregado: "Entregado",
-  envionoentregado: "No se pudo entregar: vuelve al remitente",
-  cambiodedestino: "Cambio de destino",
-  nuevafechadeentregapactada: "Nueva fecha de entrega acordada",
-  nuevafechadeentregarepactada: "Nueva fecha de entrega acordada",
-  solicitudderescate: "Rescate pedido: vuelve al remitente",
-  siniestro: "Siniestro informado por Andreani",
-  envioanulado: "Envío anulado",
-};
+const EVENTO_EN_PALABRAS: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    OrdenDeEnvioSolicitada: "Pendiente de ingreso a Andreani",
+    OrdenDeEnvioCreada: "Pendiente de ingreso a Andreani",
+    AltaRemota: "Pendiente de ingreso a Andreani",
+    Admision: "Ingresó a Andreani",
+    AltaAutomatica: "Ingresó a Andreani",
+    AltaManual: "Ingresó a Andreani",
+    EnvioConsolidado: "En viaje",
+    EnvioDespachado: "En viaje",
+    ExpedicionHojaDeRutaCabecera: "En viaje",
+    ExpedicionHojaDeRutaDeViaje: "En viaje",
+    RecepcionEnSucursalDestino: "Llegó a la sucursal de destino",
+    Distribucion: "Salió a distribución",
+    Visita: "Visita al domicilio",
+    ComienzoCustodiaEnSucursal: "Espera en la sucursal para que lo retiren",
+    AsignacionACaja: "Espera en la sucursal para que lo retiren",
+    IncorporarMarcaDeCustodia: "Espera en la sucursal para que lo retiren",
+    FinCustodiaEnSucursal: "Terminó la espera en la sucursal",
+    EnvioEntregado: "Entregado",
+    EnvioNoEntregado: "No se pudo entregar: vuelve al remitente",
+    CambioDeDestino: "Cambio de destino",
+    NuevaFechaDeEntregaPactada: "Nueva fecha de entrega acordada",
+    NuevaFechaDeEntregaRepactada: "Nueva fecha de entrega acordada",
+    SolicitudDeRescate: "Rescate pedido: vuelve al remitente",
+    Siniestro: "Siniestro informado por Andreani",
+    EnvioAnulado: "Envío anulado",
+  }).map(([evento, texto]) => [comparable(evento), texto]),
+);
 
 function textoDelMovimiento(m: Omit<MovimientoDeAndreani, "texto">): string {
   const evento = comparable(m.evento);
-  let principal = EVENTO_EN_PALABRAS[evento] ?? m.estado ?? (m.evento ? m.evento.replace(/([a-z])([A-Z])/g, "$1 $2") : "Movimiento");
-  if (evento === "envioentregado" && CICLOS_DE_VUELTA.has(comparable(m.ciclo))) principal = "Devuelto al remitente";
-  const detalle = [m.motivo, m.submotivo].filter((t): t is string => Boolean(t) && comparable(t) !== comparable(principal));
-  const partes = [principal, ...new Set(detalle)];
-  if (m.sucursal) partes.push(`Sucursal ${m.sucursal}`);
-  return partes.join(" · ");
+  const entregaDeVuelta = evento === comparable("EnvioEntregado") && esCicloDeVuelta(m.ciclo);
+  const principal = entregaDeVuelta
+    ? "Devuelto al remitente"
+    : (EVENTO_EN_PALABRAS[evento] ?? m.estado ?? (m.evento ? m.evento.replace(/([a-z])([A-Z])/g, "$1 $2") : "Movimiento"));
+  // En una devolución, "Entregado en domicilio" habla del remitente: no se repite.
+  const detalle = entregaDeVuelta
+    ? []
+    : [...new Set([m.motivo, m.submotivo].filter((t): t is string => Boolean(t) && comparable(t) !== comparable(principal)))];
+  return [principal, ...detalle, ...(m.sucursal ? [`Sucursal ${m.sucursal}`] : [])].join(" · ");
 }
 
 function movimientoDe(crudo: Crudo): MovimientoDeAndreani {
@@ -266,11 +303,16 @@ function movimientoDe(crudo: Crudo): MovimientoDeAndreani {
 }
 
 const esEntrega = (m: MovimientoDeAndreani): boolean =>
-  comparable(m.evento) === "envioentregado" || (!m.evento && comparable(m.estado) === "entregado");
+  comparable(m.evento) === comparable("EnvioEntregado") || (!m.evento && comparable(m.estado) === "entregado");
+
+const esAdministrativo = (m: MovimientoDeAndreani): boolean =>
+  EVENTOS_ADMINISTRATIVOS.has(comparable(m.evento)) || comparable(m.ciclo).includes("rendicion");
 
 export interface SeguimientoDeAndreani {
   numero: string;
-  /** Lo último que pasó, en palabras (o "Todavía sin movimientos"). */
+  /** Andreani conoce el envío (al menos una de las dos consultas no dio 404). */
+  encontrado: boolean;
+  /** Dónde está el envío, en palabras (o "Todavía sin movimientos en Andreani"). */
   estado: string;
   estadoEn: string | null;
   /** Se entregó al comprador: un "EnvioEntregado" en un ciclo de ida. */
@@ -283,41 +325,60 @@ export interface SeguimientoDeAndreani {
 }
 
 /**
- * Arma el seguimiento con lo que devolvió Andreani. Exportada para poder razonarla sola: no llama a nada.
+ * Arma el seguimiento con lo que devolvió Andreani. No llama a nada: se puede razonar sola.
  * `envio` es la respuesta de /v3/envios/{n} y `eventos`, la lista de /v3/envios/{n}/trazas (cualquiera puede faltar).
  */
-export function resumirSeguimiento(numero: string, envio: Crudo | null, eventos: Crudo[]): SeguimientoDeAndreani {
+export function resumirSeguimiento(numero: string, envio: Crudo | null, eventos: Crudo[], encontrado = true): SeguimientoDeAndreani {
   const movimientos = eventos
     .map(movimientoDe)
     .map((m, i) => ({ m, i }))
     .sort((a, b) => (a.m.fecha ?? "").localeCompare(b.m.fecha ?? "") || a.i - b.i)
     .map(({ m }) => m);
+  // Lo que dice dónde está el envío, sin los trámites posteriores (remito digitalizado, rendición).
+  const relevantes = movimientos.filter((m) => !esAdministrativo(m));
+  const ultimo = relevantes[relevantes.length - 1];
+  const cicloVigente = [...relevantes].reverse().find((m) => esCicloDeIda(m.ciclo) || esCicloDeVuelta(m.ciclo))?.ciclo ?? null;
+  const huboVuelta = relevantes.some((m) => esCicloDeVuelta(m.ciclo) || EVENTOS_DE_VUELTA.has(comparable(m.evento)));
 
-  const hayVuelta = movimientos.some((m) => CICLOS_DE_VUELTA.has(comparable(m.ciclo)) || EVENTOS_DE_VUELTA.has(comparable(m.evento)));
-  const entregaDeIda = [...movimientos]
-    .reverse()
-    .find((m) => esEntrega(m) && (CICLOS_DE_IDA.has(comparable(m.ciclo)) || (!m.ciclo && !hayVuelta)));
+  // Una entrega sin ciclo solo cuenta si nada indica que el envío volvió.
+  const entregaDeIda = [...relevantes].reverse().find((m) => esEntrega(m) && (esCicloDeIda(m.ciclo) || (!m.ciclo && !huboVuelta)));
 
   const estadoDelEnvio = campo(envio, "estado");
   const cicloDelEnvio = campo(envio, "ciclo");
   const fechaDelEnvio = fechaDeAndreani(campo(envio, "fechaEstado"));
-  const entregadoSegunElEnvio = comparable(estadoDelEnvio) === "entregado" && CICLOS_DE_IDA.has(comparable(cicloDelEnvio));
+  // El estado del envío solo se usa si no hay movimientos, y con la misma regla de ciclos.
+  const sinMovimientos = relevantes.length === 0;
+  const entregadoSegunElEnvio = sinMovimientos && comparable(estadoDelEnvio) === "entregado" && esCicloDeIda(cicloDelEnvio);
 
-  const ultimo = movimientos[movimientos.length - 1];
   const entregado = Boolean(entregaDeIda) || entregadoSegunElEnvio;
-  const devolucion = !entregado && (hayVuelta || CICLOS_DE_VUELTA.has(comparable(cicloDelEnvio)));
+  const devolucion =
+    !entregado &&
+    (esCicloDeVuelta(cicloVigente) ||
+      EVENTOS_DE_VUELTA.has(comparable(ultimo?.evento)) ||
+      (sinMovimientos && esCicloDeVuelta(cicloDelEnvio)));
 
-  let estado = ultimo?.texto ?? (estadoDelEnvio ? estadoDelEnvio : "Todavía sin movimientos en Andreani");
-  let estadoEn = ultimo?.fecha ?? fechaDelEnvio;
-  // Si el estado del envío es más nuevo que el último movimiento, manda el del envío.
-  if (estadoDelEnvio && fechaDelEnvio && (!estadoEn || fechaDelEnvio > estadoEn)) {
-    estado = estadoDelEnvio;
+  let estado: string;
+  let estadoEn: string | null;
+  if (entregaDeIda) {
+    estado = entregaDeIda.texto;
+    estadoEn = entregaDeIda.fecha;
+  } else if (entregadoSegunElEnvio) {
+    estado = "Entregado";
     estadoEn = fechaDelEnvio;
+  } else if (ultimo) {
+    estado = devolucion && !/remitente/i.test(ultimo.texto) ? `Vuelve al remitente · ${ultimo.texto}` : ultimo.texto;
+    estadoEn = ultimo.fecha;
+  } else if (estadoDelEnvio) {
+    estado = devolucion ? `Vuelve al remitente · ${estadoDelEnvio}` : estadoDelEnvio;
+    estadoEn = fechaDelEnvio;
+  } else {
+    estado = "Todavía sin movimientos en Andreani";
+    estadoEn = null;
   }
-  if (entregado && !entregaDeIda) estado = "Entregado";
 
   return {
     numero,
+    encontrado,
     estado,
     estadoEn,
     entregado,
@@ -327,11 +388,19 @@ export function resumirSeguimiento(numero: string, envio: Crudo | null, eventos:
   };
 }
 
-/** Consulta el estado y los movimientos de un envío. Un envío que Andreani todavía no conoce vuelve sin movimientos. */
-export async function consultarSeguimientoDeAndreani(numero: string): Promise<SeguimientoDeAndreani> {
+/**
+ * Consulta el estado y los movimientos de un envío. Un envío que Andreani todavía no conoce vuelve sin movimientos y
+ * con `encontrado` en false. `limite` es el momento (Date.now()) a partir del cual no se espera más a Andreani.
+ */
+export async function consultarSeguimientoDeAndreani(numero: string, limite?: number): Promise<SeguimientoDeAndreani> {
   const ruta = `/v3/envios/${encodeURIComponent(numero)}`;
-  const [envio, trazas] = await Promise.all([pedirJson<Crudo>(ruta), pedirJson<Crudo | Crudo[]>(`${ruta}/trazas`)]);
+  const [envio, trazas] = await Promise.all([pedirJson<Crudo>(ruta, limite), pedirJson<Crudo | Crudo[]>(`${ruta}/trazas`, limite)]);
   const eventos = Array.isArray(trazas) ? trazas : trazas ? Object.entries(trazas).find(([k]) => k.toLowerCase() === "eventos")?.[1] : undefined;
   const lista = Array.isArray(eventos) ? (eventos as unknown[]) : [];
-  return resumirSeguimiento(numero, envio, lista.filter((e): e is Crudo => Boolean(e) && typeof e === "object" && !Array.isArray(e)));
+  return resumirSeguimiento(
+    numero,
+    envio && typeof envio === "object" && !Array.isArray(envio) ? envio : null,
+    lista.filter((e): e is Crudo => Boolean(e) && typeof e === "object" && !Array.isArray(e)),
+    envio !== null || trazas !== null,
+  );
 }

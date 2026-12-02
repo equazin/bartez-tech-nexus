@@ -120,6 +120,14 @@ async function createOrder(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+/** Una fecha válida que no está en el futuro, o null. */
+function fechaYaPasada(valor: unknown): string | null {
+  if (typeof valor !== "string") return null;
+  const fecha = new Date(valor);
+  const tiempo = fecha.getTime();
+  return Number.isNaN(tiempo) || tiempo > Date.now() + 60_000 ? null : fecha.toISOString();
+}
+
 export interface PedidoActual {
   id: number;
   client_id: string | null;
@@ -185,9 +193,13 @@ export async function cambiarEstadoDeLaTienda(
       patch.enviado_en = ahora;
       patch.shipped_at = ahora;
     }
-    if (nuevo === "entregado") patch.entregado_en = ahora;
-    const { error } = await admin.from("orders").update(patch).eq("id", pedido.id);
+    // El seguimiento de Andreani pasa la fecha en que el transporte la entregó; desde el panel es ahora.
+    if (nuevo === "entregado") patch.entregado_en = fechaYaPasada(resto.entregado_en) ?? ahora;
+    // Solo si la compra sigue en el estado que se leyó: si otro (el panel, un aviso, una corrida) ya la cambió,
+    // no se repite el paso, ni el cupón, ni el mail.
+    const { data: cambiadas, error } = await admin.from("orders").update(patch).eq("id", pedido.id).eq("status", actual).select("id");
     if (error) return { error: error.message, estado: 500 };
+    if (!cambiadas || cambiadas.length === 0) return { error: "La compra ya cambió de estado.", estado: 409 };
     if (nuevo === "enviado" && !opciones.sinAviso) await avisar("enviado");
     if (nuevo === "entregado") {
       // Cupón para la próxima compra (si está activo en Marketing › Cupones): va en el email de entrega.

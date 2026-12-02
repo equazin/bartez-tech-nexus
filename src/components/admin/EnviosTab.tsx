@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { supabase } from "@/lib/supabase";
 import { guardarConfiguracionDePrecios, obtenerEstadoDelDolar } from "@/lib/api/precios";
+import { AndreaniConfiguracion } from "./AndreaniConfiguracion";
 import { EnvioDeMayoristas } from "./EnvioDeMayoristas";
 import { ZipnovaConfiguracion } from "./ZipnovaConfiguracion";
 
@@ -26,7 +27,10 @@ async function listarTarifas(): Promise<Tarifa[]> {
   return (data ?? []) as Tarifa[];
 }
 
-/** Configuración › Envíos: una tarifa nacional por rango de peso, el envío gratis, el peso por defecto y la tarifa plana de los mayoristas que despachan directo. */
+/**
+ * Configuración › Envíos: una tarifa nacional por rango de peso, el envío gratis, el peso por defecto, la tarifa plana de los mayoristas que
+ * despachan directo, Zipnova y el seguimiento de Andreani.
+ */
 export function EnviosTab() {
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -193,6 +197,8 @@ export function EnviosTab() {
       <EnvioDeMayoristas />
 
       <ZipnovaConfiguracion />
+
+      <AndreaniConfiguracion />
     </div>
   );
 }

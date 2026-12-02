@@ -36,6 +36,7 @@ import { ErrorBoundary } from "@/components/admin/ErrorBoundary";
 import { CreateOrderModal } from "@/components/admin/CreateOrderModal";
 import { NotificationBell } from "@/components/admin/NotificationBell";
 import { PedidoDeLaTienda, type PedidoDeLaTiendaFila } from "@/components/admin/PedidoDeLaTienda";
+import { SeguimientoAndreani } from "@/components/admin/SeguimientoAndreani";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import { logActivity } from "@/lib/api/activityLog";
 import { whatsappNotifications } from "@/lib/api/whatsappNotifications";
@@ -89,6 +90,35 @@ interface SupabaseOrder {
   created_at: string;
   origen?: string | null;
   comprador_nombre?: string | null;
+  /** Link de seguimiento del transporte (con Andreani lo arma el servidor al guardar el número). */
+  envio_seguimiento_url?: string | null;
+  /** Lo último que informó Andreani del envío, en palabras, y cuándo pasó. Lo escribe solo el servidor. */
+  envio_estado?: string | null;
+  envio_estado_en?: string | null;
+  /** jsonb con los movimientos del envío, del más viejo al más nuevo: se valida antes de mostrarlo. */
+  envio_movimientos?: unknown;
+  envio_consultado_en?: string | null;
+  /** Qué falló en la última consulta, o el aviso de que el envío vuelve al remitente. */
+  envio_consulta_error?: string | null;
+  entregado_en?: string | null;
+}
+
+/** Los campos del envío que el servidor devuelve al guardar o consultar una compra: se copian sin tocar el resto. */
+const CAMPOS_DEL_ENVIO = [
+  "shipping_provider",
+  "tracking_number",
+  "envio_seguimiento_url",
+  "envio_estado",
+  "envio_estado_en",
+  "envio_movimientos",
+  "envio_consultado_en",
+  "envio_consulta_error",
+] as const;
+
+function camposDelEnvio(fila: unknown): Partial<SupabaseOrder> {
+  if (!fila || typeof fila !== "object") return {};
+  const datos = fila as Record<string, unknown>;
+  return Object.fromEntries(CAMPOS_DEL_ENVIO.filter((campo) => campo in datos).map((campo) => [campo, datos[campo]])) as Partial<SupabaseOrder>;
 }
 
 /**
@@ -445,6 +475,8 @@ const Admin = () => {
   const [notifyByEmail,    setNotifyByEmail]    = useState(true);
   const [savingLogistics,  setSavingLogistics]  = useState(false);
   const [cambiandoPaso,    setCambiandoPaso]    = useState(false);
+  /** Hay una consulta a Andreani en curso: mientras tanto no se guarda el envío, para que no se crucen. */
+  const [consultandoAndreani, setConsultandoAndreani] = useState(false);
 
   // Realtime orders for kanban
   const { orders: rtOrders, updateStatus: rtUpdateStatus, updateLogistics: rtUpdateLogistics } = useOrdersRealtime();
@@ -906,8 +938,7 @@ const Admin = () => {
   });
 
   // El detalle abierto sigue a la lista: si el pedido cambió de estado o de envío en otro lado (un pago que se
-  // acreditó, otra pestaña), se actualiza solo. Sin cambios queda el mismo objeto, para no pisar lo que se esté
-  // escribiendo en el formulario de envío.
+  // acreditó, otra pestaña, una consulta automática a Andreani), se actualiza solo. Sin cambios queda el mismo objeto.
   useEffect(() => {
     setSelectedOrder((actual) => {
       if (!actual) return actual;
@@ -916,17 +947,29 @@ const Admin = () => {
       const cambio =
         fresco.status !== actual.status ||
         (fresco.tracking_number ?? "") !== (actual.tracking_number ?? "") ||
-        (fresco.shipping_provider ?? "") !== (actual.shipping_provider ?? "");
+        (fresco.shipping_provider ?? "") !== (actual.shipping_provider ?? "") ||
+        (fresco.envio_consultado_en ?? "") !== (actual.envio_consultado_en ?? "");
       return cambio ? fresco : actual;
     });
   }, [orders]);
 
+  // El formulario de envío se llena con lo guardado al abrir otra compra o cuando cambia el transporte o el
+  // seguimiento guardados. Un cambio de estado o del seguimiento de Andreani no lo toca: así no se pisa lo que se
+  // esté escribiendo.
+  const idDelDetalle = selectedOrder ? String(selectedOrder.id) : null;
+  const transporteGuardado = selectedOrder?.shipping_provider || "";
+  const seguimientoGuardado = selectedOrder?.tracking_number || "";
   useEffect(() => {
-    if (selectedOrder) {
-      setShippingProvider(selectedOrder.shipping_provider || "");
-      setTrackingNumber(selectedOrder.tracking_number || "");
-    }
-  }, [selectedOrder]);
+    if (idDelDetalle === null) return;
+    setShippingProvider(transporteGuardado);
+    setTrackingNumber(seguimientoGuardado);
+  }, [idDelDetalle, transporteGuardado, seguimientoGuardado]);
+
+  /** Mezcla cambios en una compra, en el detalle abierto y en la lista, sin reemplazar el resto de la compra. */
+  function mezclarEnLaCompra(idDelPedido: string | number, cambios: Partial<SupabaseOrder>) {
+    setSelectedOrder((prev) => (prev && String(prev.id) === String(idDelPedido) ? { ...prev, ...cambios } : prev));
+    setOrders((prev) => prev.map((o) => (String(o.id) === String(idDelPedido) ? { ...o, ...cambios } : o)));
+  }
 
   // Compra de la tienda todavía sin despachar y con un número de seguimiento escrito: guardar el envío la deja
   // como enviada. El mail que recibe el comprador es el de "en camino", que ya trae el seguimiento.
@@ -948,9 +991,8 @@ const Admin = () => {
           }
         : {};
     const guardado = await patchOrder({ id: idDelPedido, status: estado, ...envio, sin_aviso: !notifyByEmail });
-    const cambios = { status: estado, ...envio };
-    setSelectedOrder((prev) => (prev && String(prev.id) === String(idDelPedido) ? { ...prev, ...cambios } : prev));
-    setOrders((prev) => prev.map((o) => (String(o.id) === String(idDelPedido) ? { ...o, ...cambios } : o)));
+    // Con Andreani el servidor guarda el número limpio (si se pegó el link) y el link de seguimiento: vale lo guardado.
+    mezclarEnLaCompra(idDelPedido, { status: estado, ...envio, ...camposDelEnvio(guardado) });
     const nombre = NOMBRE_DEL_PASO[estado];
     // El mail del paso sale después de responder: el panel no espera al servidor de correo y avisa cómo terminó.
     const mail = guardado.mail_saliendo;
@@ -1016,8 +1058,9 @@ const Admin = () => {
         }
       }
 
-      // Update local state if needed (realtime might handle it, but for safety:)
-      setSelectedOrder(prev => prev ? { ...prev, shipping_provider: shippingProvider, tracking_number: trackingNumber } : null);
+      // El detalle y la lista toman lo que guardó el servidor: con Andreani, el número limpio, el link y el
+      // seguimiento anterior borrado si cambió el número.
+      mezclarEnLaCompra(selectedOrder.id, { shipping_provider: shippingProvider, tracking_number: trackingNumber, ...camposDelEnvio(guardado) });
     } catch (err) {
        logger.error("Error saving logistics:", err);
        alert("No se pudo guardar el envío: " + (err instanceof Error ? err.message : String(err)));
@@ -2741,7 +2784,17 @@ async function handleCreateSeller() {
                       />
                     </div>
                   </div>
-                  
+
+                  {/* Compras de la tienda con Andreani y número guardados: lo que informa Andreani. Se ve solo con eso guardado. */}
+                  <SeguimientoAndreani
+                    key={`${selectedOrder.id}-${selectedOrder.tracking_number ?? ""}`}
+                    pedido={selectedOrder}
+                    notificar={notifyByEmail}
+                    bloqueado={savingLogistics || cambiandoPaso}
+                    onConsultando={setConsultandoAndreani}
+                    onActualizado={mezclarEnLaCompra}
+                  />
+
                   <div className="flex items-center gap-2 mb-4 px-1">
                     <input 
                       type="checkbox"
@@ -2757,7 +2810,7 @@ async function handleCreateSeller() {
 
                   <button 
                     onClick={handleSaveLogistics}
-                    disabled={savingLogistics || cambiandoPaso}
+                    disabled={savingLogistics || cambiandoPaso || consultandoAndreani}
                     className="w-full bg-[#2D9F6A] hover:bg-[#25835A] disabled:opacity-50 text-white rounded-lg py-2 text-[11px] font-bold uppercase tracking-widest transition shadow-lg shadow-[#2D9F6A]/10"
                   >
                     {savingLogistics ? "Guardando..." : seMarcaEnviadaAlGuardar ? "Guardar y marcar como enviada" : "Actualizar Información de Envío"}
