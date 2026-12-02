@@ -77,7 +77,8 @@ interface EnvioGuardado {
  * Lo que se suma a un cambio del panel cuando se carga a mano el transporte o el seguimiento de una compra de la tienda:
  * - Andreani: el seguimiento queda como número (si se pegó el link, se saca de ahí), el link va a envio_seguimiento_url
  *   (el botón "Seguir el envío" de los mails y de la página de la compra) y el transporte se llama Andreani.
- * - OCA: el transporte se llama OCA. Otro y logística propia: sin link (el transporte que se cotizó queda como estaba).
+ * - OCA: el transporte se llama OCA. Otro y logística propia: sin link; el transporte cotizado queda como estaba, salvo
+ *   que antes se haya cargado Andreani u OCA (ese nombre se borra).
  * - Si cambió el transporte o el número, se borra lo último que se supo del envío: lo vuelve a llenar la consulta.
  * Sin transporte ni seguimiento en el cambio, no suma nada.
  */
@@ -91,9 +92,11 @@ export function datosDelEnvioCargadoAMano(cambios: EnvioGuardado, guardado: Envi
   const proveedorGuardado = (guardado.shipping_provider ?? "").trim().toLowerCase();
   const numeroGuardado = proveedorGuardado === "andreani" ? numeroDeAndreani(guardado.tracking_number) : null;
   const cambioElEnvio = proveedorGuardado !== proveedor || numero !== numeroGuardado;
+  // De Andreani u OCA a otro o logística propia: el nombre que se puso ya no corresponde.
+  const transporte = NOMBRE_DEL_TRANSPORTE[proveedor] ?? (NOMBRE_DEL_TRANSPORTE[proveedorGuardado] ? null : undefined);
 
   return {
-    ...(NOMBRE_DEL_TRANSPORTE[proveedor] ? { shipping_transport: NOMBRE_DEL_TRANSPORTE[proveedor] } : {}),
+    ...(transporte !== undefined ? { shipping_transport: transporte } : {}),
     ...(numero ? { tracking_number: numero } : {}),
     envio_seguimiento_url: numero ? enlaceDeAndreani(numero) : null,
     ...(cambioElEnvio ? SEGUIMIENTO_EN_BLANCO : {}),

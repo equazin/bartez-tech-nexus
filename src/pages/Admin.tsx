@@ -2787,7 +2787,7 @@ async function handleCreateSeller() {
 
                   {/* Compras de la tienda con Andreani y número guardados: lo que informa Andreani. Se ve solo con eso guardado. */}
                   <SeguimientoAndreani
-                    key={`${selectedOrder.id}-${selectedOrder.tracking_number ?? ""}`}
+                    key={String(selectedOrder.id)}
                     pedido={selectedOrder}
                     notificar={notifyByEmail}
                     bloqueado={savingLogistics || cambiandoPaso}

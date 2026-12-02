@@ -225,7 +225,7 @@ async function seguirPedido(pedido: PedidoConEnvio, opciones: OpcionesDelSeguimi
   }
 
   const r = await cambiarEstadoDeLaTienda(
-    { ...pedido, tracking_number: numero },
+    pedido,
     "entregado",
     seguimiento.entregadoEn ? { entregado_en: seguimiento.entregadoEn } : {},
     null,

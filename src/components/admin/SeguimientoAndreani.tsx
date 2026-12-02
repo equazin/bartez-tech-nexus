@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -124,6 +124,11 @@ export function SeguimientoAndreani({ pedido, notificar, bloqueado = false, onCo
   const [abierto, setAbierto] = useState(false);
   const movimientos = useMemo(() => movimientosDe(pedido.envio_movimientos), [pedido.envio_movimientos]);
   const idDeLaLista = useId();
+  // El número que dejó la última consulta: si después se guarda otro, el mensaje de esa consulta ya no corresponde.
+  const numeroDeLaConsulta = useRef<string | null>(null);
+  useEffect(() => {
+    if ((pedido.tracking_number ?? null) !== numeroDeLaConsulta.current) setMensaje(null);
+  }, [pedido.tracking_number]);
 
   if (!tieneSeguimientoDeAndreani(pedido)) return null;
 
@@ -140,6 +145,7 @@ export function SeguimientoAndreani({ pedido, notificar, bloqueado = false, onCo
     try {
       const { resultado, pedido: compra } = await consultarEnvioDeAndreani(id, { sinAviso: !notificar });
       const entregada = resultado.resultado === "entregado";
+      numeroDeLaConsulta.current = compra?.tracking_number ?? pedido.tracking_number ?? null;
       if (compra) onActualizado(id, cambiosDe(compra, entregada));
 
       if (entregada) {

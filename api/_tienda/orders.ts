@@ -188,18 +188,24 @@ export async function cambiarEstadoDeLaTienda(
   } else {
     if (nuevo === "preparando") patch.preparando_en = ahora;
     if (nuevo === "enviado") {
-      const { error } = await admin.rpc("tienda_descontar_stock", { p_order_id: pedido.id });
-      if (error) return { error: error.message, estado: 500 };
       patch.enviado_en = ahora;
       patch.shipped_at = ahora;
     }
     // El seguimiento de Andreani pasa la fecha en que el transporte la entregó; desde el panel es ahora.
     if (nuevo === "entregado") patch.entregado_en = fechaYaPasada(resto.entregado_en) ?? ahora;
     // Solo si la compra sigue en el estado que se leyó: si otro (el panel, un aviso, una corrida) ya la cambió,
-    // no se repite el paso, ni el cupón, ni el mail.
+    // no se repite el paso, ni el descuento de stock, ni el cupón, ni el mail.
     const { data: cambiadas, error } = await admin.from("orders").update(patch).eq("id", pedido.id).eq("status", actual).select("id");
     if (error) return { error: error.message, estado: 500 };
     if (!cambiadas || cambiadas.length === 0) return { error: "La compra ya cambió de estado.", estado: 409 };
+    if (nuevo === "enviado") {
+      // El stock se descuenta una sola vez: después de que este pedido ganó el paso a enviado.
+      const { error: errorStock } = await admin.rpc("tienda_descontar_stock", { p_order_id: pedido.id });
+      if (errorStock) {
+        await admin.from("orders").update({ status: actual, enviado_en: null, shipped_at: null }).eq("id", pedido.id).eq("status", "enviado");
+        return { error: errorStock.message, estado: 500 };
+      }
+    }
     if (nuevo === "enviado" && !opciones.sinAviso) await avisar("enviado");
     if (nuevo === "entregado") {
       // Cupón para la próxima compra (si está activo en Marketing › Cupones): va en el email de entrega.

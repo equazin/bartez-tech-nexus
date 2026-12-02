@@ -698,14 +698,25 @@ async function aviso(req: VercelRequest, res: VercelResponse) {
 
   const estado = envio.status ?? "";
   let actual = pedido.status;
+  // Cada paso se hace solo si la compra sigue en el estado leído. Si uno no se aplicó porque otro (el panel, otro
+  // aviso) ya la movió, se relee el estado real antes del paso siguiente.
+  const releer = async (): Promise<string> => {
+    const { data: fila } = await supabase.from("orders").select("status").eq("id", pedido.id).single();
+    return (fila as { status: string } | null)?.status ?? actual;
+  };
   if ((EN_CAMINO.test(estado) || ENTREGADO.test(estado)) && (actual === "pagado" || actual === "preparando")) {
     if (actual === "pagado") {
       const r = await cambiarEstadoDeLaTienda({ ...pedido, status: actual }, "preparando", {}, null);
-      if (!r.error) actual = "preparando";
+      actual = r.error ? await releer() : "preparando";
     }
-    const r = await cambiarEstadoDeLaTienda({ ...pedido, status: actual }, "enviado", {}, null);
-    if (!r.error) actual = "enviado";
-    else console.error("[envios:aviso] No se pudo pasar a enviado:", r.error);
+    if (actual === "pagado" || actual === "preparando") {
+      const r = await cambiarEstadoDeLaTienda({ ...pedido, status: actual }, "enviado", {}, null);
+      if (!r.error) actual = "enviado";
+      else {
+        console.error("[envios:aviso] No se pudo pasar a enviado:", r.error);
+        actual = await releer();
+      }
+    }
   }
   if (ENTREGADO.test(estado) && actual === "enviado") {
     const r = await cambiarEstadoDeLaTienda({ ...pedido, status: actual }, "entregado", {}, null);
