@@ -246,6 +246,22 @@
     {
       "path": "/api/tienda?modulo=sincronizacion&recurso=correr&turno=h17",
       "schedule": "0 20 * * 1-5"
+    },
+    {
+      "path": "/api/tienda?modulo=andreani&recurso=seguir&turno=h11",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/tienda?modulo=andreani&recurso=seguir&turno=h15",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/tienda?modulo=andreani&recurso=seguir&turno=h19",
+      "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/tienda?modulo=andreani&recurso=seguir&turno=h22",
+      "schedule": "30 1 * * *"
     }
   ]
 }

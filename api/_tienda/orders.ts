@@ -5,6 +5,7 @@ import { createOrderSchema, updateOrderSchema, ORDER_STATUSES, type OrderStatus 
 import { getSupabaseClient, getSupabaseAdmin } from "../_shared/supabaseServer.js";
 import { notifyOrderStatusChange } from "../_shared/notifications.js";
 import { avisarAlComprador, avisarDespues, type ResultadoDelAviso, type TipoDeAviso } from "../_shared/avisos.js";
+import { datosDelEnvioCargadoAMano } from "../_shared/andreani.js";
 import type { ApiRole } from "../_shared/roles.js";
 
 /**
@@ -128,7 +129,8 @@ export interface PedidoActual {
 }
 
 /**
- * También lo usan los avisos de Zipnova (api/_tienda/envios.ts) para pasar un pedido a enviado o entregado.
+ * También lo usan los avisos de Zipnova (api/_tienda/envios.ts) para pasar un pedido a enviado o entregado, y el
+ * seguimiento de Andreani (api/_tienda/andreani.ts) para pasarlo a entregado.
  * Con `sinAviso` el cambio a enviado o entregado no le manda el mail al comprador (el panel lo pide cuando se
  * destilda "Notificar al cliente"). `aviso` cuenta qué pasó con el mail, cuando el cambio manda uno.
  * Con `avisoDespues` (el panel) el mail sale después de responder, para no esperar al servidor de correo:
@@ -220,16 +222,18 @@ async function updateOrder(req: VercelRequest, res: VercelResponse) {
     const admin = getSupabaseAdmin();
     const { data: currentOrder, error: fetchError } = await admin
       .from("orders")
-      .select("id, client_id, status, origen, pagado_en")
+      .select("id, client_id, status, origen, pagado_en, shipping_provider, tracking_number")
       .eq("id", id)
       .single();
 
     if (fetchError || !currentOrder) return fail(res, "Order not found", 404);
-    const pedido = currentOrder as PedidoActual;
+    const pedido = currentOrder as PedidoActual & { shipping_provider: string | null; tracking_number: string | null };
 
     // Los pedidos de la tienda siguen su flujo y solo los opera el panel.
     if (pedido.origen === "tienda") {
       if (role === "cliente" || role === "client") return fail(res, "Los pedidos de la tienda se operan desde el panel.", 403);
+      // Envío cargado a mano: con Andreani, el número sale del link si se pegó el link, y el link queda para los mails.
+      const resto: Record<string, unknown> = { ...rest, ...datosDelEnvioCargadoAMano(rest, pedido) };
       // Reenviar el mail del estado actual: no toca el pedido.
       if (reenviar_aviso) {
         const tipo = esDeLaTienda(pedido.status) ? AVISO_DEL_ESTADO[pedido.status] : undefined;
@@ -245,11 +249,11 @@ async function updateOrder(req: VercelRequest, res: VercelResponse) {
         // El transporte y el seguimiento que vienen en el mismo pedido se guardan con el cambio de estado:
         // así el mail de "en camino" ya sale con el número.
         // El mail del paso sale después de responder: `mail_saliendo` le dice al panel por cuál preguntar después.
-        const resultado = await cambiarEstadoDeLaTienda(pedido, status, rest, userId, { sinAviso: sin_aviso === true, avisoDespues: true });
+        const resultado = await cambiarEstadoDeLaTienda(pedido, status, resto, userId, { sinAviso: sin_aviso === true, avisoDespues: true });
         if (resultado.error) return fail(res, resultado.error, resultado.estado ?? 500);
         return ok(res, resultado.mailSaliendo ? { ...(resultado.data as Record<string, unknown>), mail_saliendo: resultado.mailSaliendo } : resultado.data);
       }
-      const cambios = Object.fromEntries(Object.entries(rest).filter(([, valor]) => valor !== undefined));
+      const cambios = Object.fromEntries(Object.entries(resto).filter(([, valor]) => valor !== undefined));
       if (Object.keys(cambios).length === 0) return fail(res, "No hay datos para guardar: completá el transporte o el número de seguimiento.", 400);
       const { data, error } = await admin.from("orders").update(cambios).eq("id", id).select("*").single();
       if (error) return fail(res, error.message, 500);
