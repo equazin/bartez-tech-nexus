@@ -34,8 +34,8 @@ export interface DireccionDeEnvio {
   codigo_postal: string;
   localidad: string;
   provincia: string;
-  /** A domicilio o retiro en una sucursal del transporte. */
-  opcion: "domicilio" | "sucursal";
+  /** El id de la opción de envío elegida (un transporte, a domicilio o con retiro en sucursal). */
+  opcion: string;
   sucursal_id?: number;
 }
 

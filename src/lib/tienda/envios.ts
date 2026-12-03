@@ -34,9 +34,16 @@ export interface SucursalDeEnvio {
   horario: string | null;
 }
 
-/** Una forma de entrega cotizada para un destino: a domicilio o retiro en una sucursal del transporte. */
+export type FormaDeEntrega = "domicilio" | "sucursal";
+
+/**
+ * Una opción de envío cotizada para un destino: un transporte, a domicilio o con retiro en una de sus sucursales.
+ * Con el envío sin cargo, la más barata de cada forma sale sin cargo y las demás cobran solo la diferencia.
+ */
 export interface OpcionDeEnvio {
-  id: "domicilio" | "sucursal";
+  /** "domicilio" (la única opción, sin Zipnova) o "<forma>-<transporte>": lo que se manda al confirmar. */
+  id: string;
+  forma?: FormaDeEntrega;
   precio: number;
   gratis: boolean;
   demora_dias_min: number | null;
@@ -69,6 +76,31 @@ export async function cotizarEnvioADestino(
   const json = (await respuesta.json().catch(() => ({}))) as { data?: { opciones?: OpcionDeEnvio[]; error?: string }; error?: string };
   if (!respuesta.ok) return { opciones: [], error: json.error ?? "No pudimos cotizar el envío. Probá en un rato." };
   return { opciones: json.data?.opciones ?? [], error: json.data?.error ?? null };
+}
+
+export const formaDe = (o: Pick<OpcionDeEnvio, "id" | "forma">): FormaDeEntrega => o.forma ?? (o.id === "sucursal" ? "sucursal" : "domicilio");
+
+/**
+ * La fecha que estima el transporte, en palabras ("jueves 17 de diciembre"), o null si no vino o ya pasó. Zipnova la
+ * manda como fecha (2026-12-17) o fecha y hora; se toma el día en Argentina.
+ */
+export function fechaEstimada(texto: string | null | undefined, hoy: Date = new Date()): string | null {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto ?? "");
+  if (!partes) return null;
+  // Al mediodía de Argentina, para que el huso no la corra de día.
+  const fecha = new Date(Date.UTC(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]), 15));
+  if (Number.isNaN(fecha.getTime()) || fecha.getTime() < hoy.getTime() - 24 * 3_600_000) return null;
+  return new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" })
+    .format(fecha)
+    .replace(",", "");
+}
+
+/** Para ordenar por rapidez: los días hábiles máximos (o mínimos) y, a igual plazo, la fecha estimada. */
+export function plazoDe(o: Pick<OpcionDeEnvio, "demora_dias_min" | "demora_dias_max" | "entrega_estimada">): number {
+  const dias = o.demora_dias_max ?? o.demora_dias_min;
+  const fecha = /^(\d{4})-(\d{2})-(\d{2})/.exec(o.entrega_estimada ?? "");
+  const desempate = fecha ? Date.UTC(Number(fecha[1]), Number(fecha[2]) - 1, Number(fecha[3])) / 1e13 : 0.99;
+  return (dias ?? 999) + desempate;
 }
 
 export function textoDeDemora(cotizacion: Pick<CotizacionDeEnvio, "demora_dias_min" | "demora_dias_max">): string {

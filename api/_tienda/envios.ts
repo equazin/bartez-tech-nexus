@@ -112,8 +112,16 @@ export interface DatosParaZipnova {
   precio_zipnova: number;
 }
 
+export type FormaDeEntrega = "domicilio" | "sucursal";
+
 export interface OpcionDeEnvio {
-  id: "domicilio" | "sucursal";
+  /**
+   * Único dentro de una cotización y estable entre cotizaciones: "domicilio" para la única opción sin Zipnova, y
+   * "<forma>-<id del transporte>" para cada transporte de Zipnova (uno por transporte y forma, el más barato).
+   */
+  id: string;
+  /** A domicilio o retiro en una sucursal del transporte. Las cotizaciones guardadas antes de esto no lo tienen. */
+  forma?: FormaDeEntrega;
   precio: number;
   gratis: boolean;
   demora_dias_min: number | null;
@@ -224,10 +232,6 @@ const esValida = (r: ResultadoDeCotizacion) =>
 const esSucursal = (r: ResultadoDeCotizacion) => /pickup/i.test(r.service_type?.code ?? "");
 const precioDe = (r: ResultadoDeCotizacion) => numero(r.amounts?.price_incl_tax, Number.POSITIVE_INFINITY);
 
-function masBarata(resultados: ResultadoDeCotizacion[]): ResultadoDeCotizacion | null {
-  return resultados.reduce<ResultadoDeCotizacion | null>((mejor, r) => (mejor === null || precioDe(r) < precioDe(mejor) ? r : mejor), null);
-}
-
 function diasDe(r: ResultadoDeCotizacion): { min: number | null; max: number | null } {
   const total = r.delivery_time?.times?.total;
   const min = diasDeDuracion(total?.min) ?? (r.delivery_time?.min ?? null);
@@ -259,7 +263,7 @@ export async function opcionesDeEnvio(supabase: Supabase, items: ItemDelEnvio[],
 
   // Solo productos de un mayorista directo: su tarifa plana, a domicilio.
   if (propios.length === 0 && directo) {
-    return [{ id: "domicilio", precio: gratis ? 0 : directo.precio, gratis, demora_dias_min: directo.min, demora_dias_max: directo.max, entrega_estimada: null, transporte: null, zipnova: null, costo: directo.precio }];
+    return [{ id: "domicilio", forma: "domicilio", precio: gratis ? 0 : directo.precio, gratis, demora_dias_min: directo.min, demora_dias_max: directo.max, entrega_estimada: null, transporte: null, zipnova: null, costo: directo.precio }];
   }
 
   if (!zipnovaListo(zipnova)) {
@@ -271,7 +275,7 @@ export async function opcionesDeEnvio(supabase: Supabase, items: ItemDelEnvio[],
     // La tarifa por peso es lo que cuesta el envío; con el envío gratis por monto (lo resuelve la base) no queda registrada.
     const costo = fila.gratis ? null : numero(fila.precio);
     const sinCargo = gratis || Boolean(fila.gratis);
-    return [{ id: "domicilio", precio: sinCargo ? 0 : numero(fila.precio), gratis: sinCargo, demora_dias_min: fila.demora_dias_min, demora_dias_max: fila.demora_dias_max, entrega_estimada: null, transporte: null, zipnova: null, costo }];
+    return [{ id: "domicilio", forma: "domicilio", precio: sinCargo ? 0 : numero(fila.precio), gratis: sinCargo, demora_dias_min: fila.demora_dias_min, demora_dias_max: fila.demora_dias_max, entrega_estimada: null, transporte: null, zipnova: null, costo }];
   }
 
   const resultados = (
@@ -284,41 +288,74 @@ export async function opcionesDeEnvio(supabase: Supabase, items: ItemDelEnvio[],
     })
   ).filter(esValida);
 
-  const candidatas: Array<{ id: OpcionDeEnvio["id"]; r: ResultadoDeCotizacion | null }> = [{ id: "domicilio", r: masBarata(resultados.filter((r) => !esSucursal(r))) }];
-  // Lo del mayorista directo se entrega en el domicilio: con un carrito mezclado no se ofrece sucursal.
-  if (zipnova.sucursal && !directo) {
-    candidatas.push({ id: "sucursal", r: masBarata(resultados.filter((r) => esSucursal(r) && (r.pickup_points?.length ?? 0) > 0)) });
-  }
-
+  // Cada transporte de Zipnova es una opción (el comprador elige con cuál): a domicilio y, si está habilitado, retiro
+  // en sucursal. Lo del mayorista directo se entrega en el domicilio: con un carrito mezclado no se ofrece sucursal.
+  const formas: FormaDeEntrega[] = zipnova.sucursal && !directo ? ["domicilio", "sucursal"] : ["domicilio"];
   const opciones: OpcionDeEnvio[] = [];
-  for (const { id, r } of candidatas) {
-    if (!r || !Number.isFinite(precioDe(r))) continue;
-    const conMargen = redondear(precioDe(r) * (1 + zipnova.margen_porcentaje / 100) + zipnova.margen_fijo);
-    const precio = Math.max(conMargen, directo?.precio ?? 0);
-    const dias = diasDe(r);
-    opciones.push({
-      id,
-      precio: gratis ? 0 : precio,
-      gratis,
-      demora_dias_min: mayor(dias.min, directo?.min ?? null),
-      demora_dias_max: mayor(dias.max, directo?.max ?? null),
-      entrega_estimada: r.delivery_time?.estimated_delivery ?? null,
-      transporte: r.carrier?.name ?? null,
-      sucursales:
-        id === "sucursal"
-          ? (r.pickup_points ?? []).map((p) => ({
-              id: p.point_id,
-              nombre: p.description,
-              direccion: [`${p.location?.street ?? ""} ${p.location?.street_number ?? ""}`.trim(), p.location?.city].filter(Boolean).join(", "),
-              horario: p.open_hours ?? null,
-            }))
-          : undefined,
-      zipnova: { carrier_id: r.carrier.id, transporte: r.carrier.name, service_type: r.service_type.code, logistic_type: r.logistic_type, precio_zipnova: precioDe(r) },
-      // Con un carrito mezclado se pagan los dos envíos: Zipnova y la tarifa plana del mayorista directo.
-      costo: precioDe(r) + (directo?.precio ?? 0),
+  for (const forma of formas) {
+    const deLaForma = resultados.filter((r) => (forma === "sucursal" ? esSucursal(r) && (r.pickup_points?.length ?? 0) > 0 : !esSucursal(r)));
+    const precios = porTransporte(deLaForma).map((r) => {
+      const conMargen = redondear(precioDe(r) * (1 + zipnova.margen_porcentaje / 100) + zipnova.margen_fijo);
+      return { r, precioLleno: Math.max(conMargen, directo?.precio ?? 0) };
     });
+    // Con el envío sin cargo, la opción más barata de cada forma no se cobra; las demás pagan solo la diferencia.
+    const piso = precios.length > 0 ? Math.min(...precios.map((p) => p.precioLleno)) : 0;
+    for (const { r, precioLleno } of precios) {
+      const precio = gratis ? precioLleno - piso : precioLleno;
+      const dias = diasDe(r);
+      opciones.push({
+        id: `${forma}-${r.carrier.id}`,
+        forma,
+        precio,
+        gratis: precio === 0,
+        demora_dias_min: mayor(dias.min, directo?.min ?? null),
+        demora_dias_max: mayor(dias.max, directo?.max ?? null),
+        entrega_estimada: r.delivery_time?.estimated_delivery ?? null,
+        transporte: r.carrier?.name ?? null,
+        sucursales:
+          forma === "sucursal"
+            ? (r.pickup_points ?? []).map((p) => ({
+                id: p.point_id,
+                nombre: p.description,
+                direccion: [`${p.location?.street ?? ""} ${p.location?.street_number ?? ""}`.trim(), p.location?.city].filter(Boolean).join(", "),
+                horario: p.open_hours ?? null,
+              }))
+            : undefined,
+        zipnova: { carrier_id: r.carrier.id, transporte: r.carrier.name, service_type: r.service_type.code, logistic_type: r.logistic_type, precio_zipnova: precioDe(r) },
+        // Con un carrito mezclado se pagan los dos envíos: Zipnova y la tarifa plana del mayorista directo.
+        costo: precioDe(r) + (directo?.precio ?? 0),
+      });
+    }
   }
   return opciones;
+}
+
+/** Hasta cuántos transportes se ofrecen por forma de entrega (los más baratos). */
+const TRANSPORTES_POR_FORMA = 10;
+
+/** Un resultado por transporte (el más barato de los suyos), del más barato al más caro. */
+function porTransporte(resultados: ResultadoDeCotizacion[]): ResultadoDeCotizacion[] {
+  const mejores = new Map<number, ResultadoDeCotizacion>();
+  for (const r of resultados) {
+    if (!Number.isFinite(precioDe(r))) continue;
+    const actual = mejores.get(r.carrier.id);
+    if (!actual || precioDe(r) < precioDe(actual)) mejores.set(r.carrier.id, r);
+  }
+  return [...mejores.values()].sort((a, b) => precioDe(a) - precioDe(b)).slice(0, TRANSPORTES_POR_FORMA);
+}
+
+/** La forma de entrega de una opción. Las cotizaciones guardadas antes de que hubiera varias usaban la forma de id. */
+export const formaDe = (o: Pick<OpcionDeEnvio, "id" | "forma">): FormaDeEntrega => o.forma ?? (o.id === "sucursal" ? "sucursal" : "domicilio");
+
+/**
+ * La opción que eligió el comprador. Un id viejo ("domicilio" o "sucursal", de una pestaña abierta antes de que hubiera
+ * varias opciones) toma la más barata de esa forma.
+ */
+export function opcionElegida(opciones: OpcionDeEnvio[], id: string): OpcionDeEnvio | undefined {
+  const exacta = opciones.find((o) => o.id === id);
+  if (exacta) return exacta;
+  if (id !== "domicilio" && id !== "sucursal") return undefined;
+  return opciones.filter((o) => formaDe(o) === id).sort((a, b) => a.precio - b.precio)[0];
 }
 
 /** Lo que ve el navegador: sin los datos internos para crear el envío. */

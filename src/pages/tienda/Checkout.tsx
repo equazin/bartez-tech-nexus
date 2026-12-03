@@ -20,7 +20,8 @@ import {
 } from "@/lib/tienda/cuenta";
 import { vaciarCarrito } from "@/lib/tienda/carrito";
 import { formatearPesos } from "@/lib/tienda/dinero";
-import { PROVINCIAS, cotizarEnvioADestino, textoDeDemora, type OpcionDeEnvio } from "@/lib/tienda/envios";
+import { OpcionesDeEnvio } from "@/components/tienda/OpcionesDeEnvio";
+import { PROVINCIAS, cotizarEnvioADestino, formaDe, textoDeDemora, type OpcionDeEnvio } from "@/lib/tienda/envios";
 import { MEDIOS_DE_PAGO, crearPedido, type MedioDePago, type MedioDisponible } from "@/lib/tienda/pedidos";
 import { crearPreferencia, listarMedios } from "@/lib/tienda/pagos";
 import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, esCobroEnLinea, precioConMedio, proveedorEnLinea, valorDeLaCuota } from "@/lib/tienda/precios";
@@ -42,7 +43,8 @@ interface Formulario {
   codigo_postal: string;
   localidad: string;
   provincia: string;
-  opcion_envio: OpcionDeEnvio["id"];
+  /** El id de la opción de envío elegida (vacío hasta que hay cotización). */
+  opcion_envio: string;
   sucursal_id: string;
   medio_pago: MedioDePago;
   cupon: string;
@@ -60,7 +62,7 @@ const VACIO: Formulario = {
   codigo_postal: "",
   localidad: "",
   provincia: "",
-  opcion_envio: "domicilio",
+  opcion_envio: "",
   sucursal_id: "",
   medio_pago: "mercadopago",
   cupon: "",
@@ -81,6 +83,13 @@ function validar(f: Formulario): Partial<Record<keyof Formulario, string>> {
   if (f.localidad.trim().length < 2) errores.localidad = "Falta la localidad.";
   if (!PROVINCIAS.includes(f.provincia as (typeof PROVINCIAS)[number])) errores.provincia = "Elegí la provincia.";
   return errores;
+}
+
+/** Con una cotización nueva: la más barata de la forma de entrega que venía elegida (a domicilio, si no había). */
+function opcionPorDefecto(lista: OpcionDeEnvio[], anterior: string): string {
+  const forma = anterior.startsWith("sucursal") ? "sucursal" : "domicilio";
+  const porPrecio = [...lista].sort((a, b) => a.precio - b.precio);
+  return (porPrecio.find((o) => formaDe(o) === forma) ?? porPrecio.find((o) => formaDe(o) === "domicilio") ?? porPrecio[0])?.id ?? "";
 }
 
 function direccionAlFormulario(d: DireccionGuardada): Pick<Formulario, "calle" | "numero" | "piso" | "codigo_postal" | "localidad" | "provincia"> {
@@ -204,9 +213,8 @@ export default function Checkout() {
           if (cancelado) return;
           setOpciones(lista);
           setErrorDeEnvio(lista.length === 0 ? (error ?? "No pudimos cotizar el envío a ese destino. Revisá el código postal.") : null);
-          setF((previo) =>
-            lista.some((o) => o.id === previo.opcion_envio) ? previo : { ...previo, opcion_envio: lista[0]?.id ?? "domicilio", sucursal_id: "" },
-          );
+          // Si la opción elegida sigue en la nueva cotización, queda; si no, la más barata de la misma forma de entrega.
+          setF((previo) => (lista.some((o) => o.id === previo.opcion_envio) ? previo : { ...previo, opcion_envio: opcionPorDefecto(lista, previo.opcion_envio), sucursal_id: "" }));
         })
         .catch(() => {
           if (!cancelado) {
@@ -225,7 +233,8 @@ export default function Checkout() {
   }, [lineas.length, cargando, claveDeEnvio, subtotalDelMedio, destinoCompleto, f.codigo_postal, f.localidad, f.provincia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const elegida = opciones?.find((o) => o.id === f.opcion_envio) ?? null;
-  const faltaSucursal = elegida?.id === "sucursal" && !f.sucursal_id;
+  const conSucursal = elegida !== null && formaDe(elegida) === "sucursal";
+  const faltaSucursal = conSucursal && !f.sucursal_id;
 
   function cambiar<K extends keyof Formulario>(clave: K, valor: Formulario[K]) {
     setF((previo) => ({ ...previo, [clave]: valor }));
@@ -254,7 +263,7 @@ export default function Checkout() {
           localidad: f.localidad.trim(),
           provincia: f.provincia,
           opcion: elegida.id,
-          sucursal_id: elegida.id === "sucursal" ? Number(f.sucursal_id) : undefined,
+          sucursal_id: conSucursal ? Number(f.sucursal_id) : undefined,
         },
         medio_pago: f.medio_pago,
         cupon: f.cupon.trim() || undefined,
@@ -436,46 +445,13 @@ export default function Checkout() {
               ) : errorDeEnvio ? (
                 <p className="rounded-xl bg-error-fondo p-3 text-sm text-danger">{errorDeEnvio}</p>
               ) : (
-                (opciones ?? []).map((opcion) => (
-                  <label
-                    key={opcion.id}
-                    className={cn(
-                      "flex cursor-pointer gap-3 rounded-2xl border p-4 transition-colors",
-                      f.opcion_envio === opcion.id ? "border-foreground bg-secondary" : "border-border bg-card hover:bg-secondary",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="opcion_envio"
-                      value={opcion.id}
-                      checked={f.opcion_envio === opcion.id}
-                      onChange={() => setF((previo) => ({ ...previo, opcion_envio: opcion.id, sucursal_id: "" }))}
-                      className="mt-1"
-                    />
-                    <span className="flex-1 space-y-1">
-                      <span className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="font-bold">{opcion.id === "domicilio" ? "A domicilio" : "Retiro en sucursal del transporte"}</span>
-                        <span className="font-bold tabular-nums">{opcion.gratis ? "Sin cargo" : formatearPesos(opcion.precio)}</span>
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        {[textoDeDemora(opcion), opcion.transporte ? `con ${opcion.transporte}` : ""].filter(Boolean).join(", ")}
-                        {textoDeDemora(opcion) ? " desde que se acredita el pago." : ""}
-                      </span>
-                    </span>
-                  </label>
-                ))
-              )}
-              {elegida?.id === "sucursal" && (
-                <Campo etiqueta="Sucursal donde retirás">
-                  <select value={f.sucursal_id} onChange={(e) => setF((previo) => ({ ...previo, sucursal_id: e.target.value }))} className={CLASE_SELECT}>
-                    <option value="">Elegí la sucursal</option>
-                    {(elegida.sucursales ?? []).map((s) => (
-                      <option key={s.id} value={String(s.id)}>
-                        {`${s.nombre} · ${s.direccion}${s.horario ? ` · ${s.horario}` : ""}`}
-                      </option>
-                    ))}
-                  </select>
-                </Campo>
+                <OpcionesDeEnvio
+                  opciones={opciones ?? []}
+                  elegidaId={f.opcion_envio}
+                  onElegir={(id) => setF((previo) => (previo.opcion_envio === id ? previo : { ...previo, opcion_envio: id, sucursal_id: "" }))}
+                  sucursalId={f.sucursal_id}
+                  onElegirSucursal={(id) => setF((previo) => ({ ...previo, sucursal_id: id }))}
+                />
               )}
             </div>
           </section>
@@ -559,8 +535,8 @@ export default function Checkout() {
               <span className="tabular-nums">{formatearPesos(subtotalDelMedio)}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Envío</span>
-              <span className="tabular-nums">{!elegida ? (cotizando ? "Cotizando" : "A calcular") : elegida.gratis ? "Sin cargo" : formatearPesos(elegida.precio)}</span>
+              <span className="text-muted-foreground">{elegida?.transporte ? `Envío con ${elegida.transporte}` : "Envío"}</span>
+              <span className="shrink-0 tabular-nums">{!elegida ? (cotizando ? "Cotizando" : "A calcular") : elegida.gratis ? "Sin cargo" : formatearPesos(elegida.precio)}</span>
             </div>
             {elegida && textoDeDemora(elegida) && <p className="text-xs text-muted-foreground">{textoDeDemora(elegida)} desde que se acredita el pago.</p>}
             <div className="flex justify-between border-t border-border pt-3 text-base font-bold">

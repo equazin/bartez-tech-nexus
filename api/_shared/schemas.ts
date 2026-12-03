@@ -323,8 +323,9 @@ export const pedidoDeLaTiendaSchema = z.object({
     codigo_postal: z.string().trim().regex(/^\d{4}$/, "tiene que tener cuatro números"),
     localidad: z.string().trim().min(2).max(120),
     provincia: z.string().trim().min(2).max(60),
-    // A domicilio o retiro en una sucursal del transporte (con el id de la sucursal elegida).
-    opcion: z.enum(["domicilio", "sucursal"]).default("domicilio"),
+    // La opción de envío elegida: el id que dio la cotización ("domicilio-203", "sucursal-233"...). "domicilio" y
+    // "sucursal" solos (pestañas abiertas antes de que hubiera varias opciones) toman la más barata de esa forma.
+    opcion: z.string().trim().regex(/^[a-z]+(-\d{1,9})?$/, "no es una opción de envío").default("domicilio"),
     sucursal_id: z.coerce.number().int().positive().optional(),
   }),
   medio_pago: z.enum(["mercadopago", "mercadopago_cuotas", "transferencia", "mobbex", "openpay"]),

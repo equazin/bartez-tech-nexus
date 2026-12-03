@@ -7,7 +7,7 @@ import { compraRecibidaHTML } from "../_shared/plantillas.js";
 import { pedidoDeLaTiendaSchema, type PedidoDeLaTienda } from "../_shared/schemas.js";
 import { getSupabaseAdmin } from "../_shared/supabaseServer.js";
 import { medioConfigurado } from "../_shared/cobros.js";
-import { cotizacionReciente, destinosSinCobertura, mensajeSinCobertura, opcionesDeEnvio, provinciaSinCobertura } from "./envios.js";
+import { cotizacionReciente, destinosSinCobertura, formaDe, mensajeSinCobertura, opcionElegida, opcionesDeEnvio, provinciaSinCobertura } from "./envios.js";
 
 /**
  * POST /api/checkout · crea el pedido de un invitado.
@@ -311,10 +311,11 @@ async function crearPedido(
       console.error("[checkout] cotización del envío:", e instanceof Error ? e.message : e);
       return [];
     }));
-  const envio = opciones.find((o) => o.id === pedido.envio.opcion);
+  const envio = opcionElegida(opciones, pedido.envio.opcion);
   if (!envio) throw new Error("No pudimos cotizar el envío a ese destino. Revisá el código postal o elegí otra forma de entrega.");
-  const sucursal = envio.id === "sucursal" ? envio.sucursales?.find((s) => s.id === pedido.envio.sucursal_id) : undefined;
-  if (envio.id === "sucursal" && !sucursal) throw new Error("Elegí la sucursal del envío donde vas a retirar.");
+  const forma = formaDe(envio);
+  const sucursal = forma === "sucursal" ? envio.sucursales?.find((s) => s.id === pedido.envio.sucursal_id) : undefined;
+  if (forma === "sucursal" && !sucursal) throw new Error("Elegí la sucursal del envío donde vas a retirar.");
   const costoEnvio = Number(envio.precio);
 
   let cuponId: string | null = null;
@@ -372,7 +373,8 @@ async function crearPedido(
     .from("orders")
     .update({
       envio_detalle: {
-        opcion: envio.id,
+        // "domicilio" o "sucursal": lo leen el panel, los mails y la creación del envío en Zipnova.
+        opcion: forma,
         sucursal_id: sucursal?.id ?? null,
         sucursal: sucursal ? `${sucursal.nombre} · ${sucursal.direccion}` : null,
         transporte: envio.transporte,
