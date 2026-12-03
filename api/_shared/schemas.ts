@@ -327,6 +327,8 @@ export const pedidoDeLaTiendaSchema = z.object({
     // "sucursal" solos (pestañas abiertas antes de que hubiera varias opciones) toman la más barata de esa forma.
     opcion: z.string().trim().regex(/^[a-z]+(-\d{1,9})?$/, "no es una opción de envío").default("domicilio"),
     sucursal_id: z.coerce.number().int().positive().optional(),
+    // El precio del envío que vio el comprador: si al confirmar es otro, se le pide que vuelva a elegir.
+    precio_visto: z.coerce.number().min(0).max(100_000_000).optional(),
   }),
   medio_pago: z.enum(["mercadopago", "mercadopago_cuotas", "transferencia", "mobbex", "openpay"]),
   cupon: optionalTrimmedString(40),

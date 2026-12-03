@@ -344,6 +344,17 @@ function porTransporte(resultados: ResultadoDeCotizacion[]): ResultadoDeCotizaci
   return [...mejores.values()].sort((a, b) => precioDe(a) - precioDe(b)).slice(0, TRANSPORTES_POR_FORMA);
 }
 
+/** Para el checkout de antes de que hubiera varias opciones: la más barata de cada forma, con la forma de id. */
+function paraElCheckoutViejo(opciones: OpcionDeEnvio[]): OpcionDeEnvio[] {
+  return (["domicilio", "sucursal"] as const).flatMap((forma) => {
+    const masBarata = opciones.filter((o) => formaDe(o) === forma).sort((a, b) => a.precio - b.precio)[0];
+    return masBarata ? [{ ...masBarata, id: forma }] : [];
+  });
+}
+
+/** Lo que se le dice al comprador cuando la opción que eligió ya no está o cambió de precio: el checkout vuelve a cotizar. */
+export const MENSAJE_ENVIO_CAMBIO = "El envío cambió desde que lo cotizaste: elegí de nuevo cómo recibirlo.";
+
 /** La forma de entrega de una opción. Las cotizaciones guardadas antes de que hubiera varias usaban la forma de id. */
 export const formaDe = (o: Pick<OpcionDeEnvio, "id" | "forma">): FormaDeEntrega => o.forma ?? (o.id === "sucursal" ? "sucursal" : "domicilio");
 
@@ -507,12 +518,19 @@ async function cotizar(req: VercelRequest, res: VercelResponse) {
     const supabase = getSupabaseAdmin();
     const sinCobertura = provinciaSinCobertura(await destinosSinCobertura(supabase), destino);
     if (sinCobertura) return ok(res, { opciones: [], error: mensajeSinCobertura(sinCobertura) });
+    // El checkout de ahora pide version 2 (una opción por transporte). Una pestaña abierta antes de eso recibe la
+    // forma de antes: la más barata de cada forma, con id "domicilio" o "sucursal".
+    const paraEsteCheckout = (lista: OpcionDeEnvio[]) => (numero(cuerpo.version) >= 2 ? lista : paraElCheckoutViejo(lista)).map(paraElPublico);
     const guardada = await cotizacionReciente(supabase, items, subtotal, destino);
-    if (guardada) return ok(res, { opciones: guardada.map(paraElPublico) });
+    if (guardada) {
+      // Se renueva: la media hora para confirmar corre desde la última vez que el comprador la vio.
+      waitUntil(guardarCotizacion(supabase, items, subtotal, destino, guardada));
+      return ok(res, { opciones: paraEsteCheckout(guardada) });
+    }
     const opciones = await opcionesDeEnvio(supabase, items, subtotal, destino);
     // Se guarda después de responder: al confirmar la compra el servidor la reutiliza y no consulta otra vez al correo.
     waitUntil(guardarCotizacion(supabase, items, subtotal, destino, opciones));
-    return ok(res, { opciones: opciones.map(paraElPublico) });
+    return ok(res, { opciones: paraEsteCheckout(opciones) });
   } catch (e: unknown) {
     console.error("[envios:cotizar]", mensaje(e));
     return ok(res, { opciones: [], error: "No pudimos cotizar el envío a ese código postal. Revisá los datos o probá en un rato." });

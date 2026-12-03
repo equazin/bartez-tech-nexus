@@ -7,7 +7,16 @@ import { compraRecibidaHTML } from "../_shared/plantillas.js";
 import { pedidoDeLaTiendaSchema, type PedidoDeLaTienda } from "../_shared/schemas.js";
 import { getSupabaseAdmin } from "../_shared/supabaseServer.js";
 import { medioConfigurado } from "../_shared/cobros.js";
-import { cotizacionReciente, destinosSinCobertura, formaDe, mensajeSinCobertura, opcionElegida, opcionesDeEnvio, provinciaSinCobertura } from "./envios.js";
+import {
+  cotizacionReciente,
+  destinosSinCobertura,
+  formaDe,
+  MENSAJE_ENVIO_CAMBIO,
+  mensajeSinCobertura,
+  opcionElegida,
+  opcionesDeEnvio,
+  provinciaSinCobertura,
+} from "./envios.js";
 
 /**
  * POST /api/checkout · crea el pedido de un invitado.
@@ -130,6 +139,11 @@ function origenPermitido(req: VercelRequest, res: VercelResponse): boolean {
     res.setHeader("Vary", "Origin");
   }
   return true;
+}
+
+function direccionDelPedido(envio: PedidoDeLaTienda["envio"], forma: "domicilio" | "sucursal"): Omit<PedidoDeLaTienda["envio"], "precio_visto"> {
+  const { precio_visto: _visto, ...direccion } = envio;
+  return { ...direccion, opcion: forma };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -312,7 +326,15 @@ async function crearPedido(
       return [];
     }));
   const envio = opcionElegida(opciones, pedido.envio.opcion);
-  if (!envio) throw new Error("No pudimos cotizar el envío a ese destino. Revisá el código postal o elegí otra forma de entrega.");
+  if (!envio) {
+    // Un transporte que ya no cotiza (la cotización que vio el comprador venció y la nueva no lo trae): que elija otro.
+    if (opciones.length > 0 && pedido.envio.opcion.includes("-")) throw new Error(MENSAJE_ENVIO_CAMBIO);
+    throw new Error("No pudimos cotizar el envío a ese destino. Revisá el código postal o elegí otra forma de entrega.");
+  }
+  // Nunca se cobra un envío distinto del que vio el comprador: si cambió, vuelve a cotizar y elige.
+  if (pedido.envio.precio_visto !== undefined && Math.abs(pedido.envio.precio_visto - Number(envio.precio)) > 0.5) {
+    throw new Error(MENSAJE_ENVIO_CAMBIO);
+  }
   const forma = formaDe(envio);
   const sucursal = forma === "sucursal" ? envio.sucursales?.find((s) => s.id === pedido.envio.sucursal_id) : undefined;
   if (forma === "sucursal" && !sucursal) throw new Error("Elegí la sucursal del envío donde vas a retirar.");
@@ -354,7 +376,8 @@ async function crearPedido(
   const { data: creado, error: errorCreacion } = await supabase.rpc("tienda_crear_pedido", {
     p_items: items,
     p_comprador: pedido.comprador,
-    p_direccion: pedido.envio,
+    // La dirección guarda la forma ("domicilio" o "sucursal"), como envio_detalle; el precio visto no se guarda.
+    p_direccion: direccionDelPedido(pedido.envio, forma),
     p_medio_pago: pedido.medio_pago,
     p_subtotal: subtotal,
     p_envio_costo: costoEnvio,

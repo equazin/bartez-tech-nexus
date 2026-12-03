@@ -131,6 +131,8 @@ export default function Checkout() {
   const [opciones, setOpciones] = useState<OpcionDeEnvio[] | null>(null);
   const [cotizando, setCotizando] = useState(false);
   const [errorDeEnvio, setErrorDeEnvio] = useState<string | null>(null);
+  // Sube cuando el servidor avisa que el envío cambió al confirmar: se vuelve a cotizar.
+  const [recotizar, setRecotizar] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [abriendoElPago, setAbriendoElPago] = useState(false);
   const [errorDelServidor, setErrorDelServidor] = useState<string | null>(null);
@@ -213,8 +215,14 @@ export default function Checkout() {
           if (cancelado) return;
           setOpciones(lista);
           setErrorDeEnvio(lista.length === 0 ? (error ?? "No pudimos cotizar el envío a ese destino. Revisá el código postal.") : null);
-          // Si la opción elegida sigue en la nueva cotización, queda; si no, la más barata de la misma forma de entrega.
-          setF((previo) => (lista.some((o) => o.id === previo.opcion_envio) ? previo : { ...previo, opcion_envio: opcionPorDefecto(lista, previo.opcion_envio), sucursal_id: "" }));
+          // Si la opción elegida sigue en la nueva cotización, queda (con su sucursal, si esa sucursal sigue); si no, la
+          // más barata de la misma forma de entrega.
+          setF((previo) => {
+            const sigue = lista.find((o) => o.id === previo.opcion_envio);
+            if (!sigue) return { ...previo, opcion_envio: opcionPorDefecto(lista, previo.opcion_envio), sucursal_id: "" };
+            const sucursalSigue = !previo.sucursal_id || (sigue.sucursales ?? []).some((s) => String(s.id) === previo.sucursal_id);
+            return sucursalSigue ? previo : { ...previo, sucursal_id: "" };
+          });
         })
         .catch(() => {
           if (!cancelado) {
@@ -230,7 +238,7 @@ export default function Checkout() {
       cancelado = true;
       window.clearTimeout(espera);
     };
-  }, [lineas.length, cargando, claveDeEnvio, subtotalDelMedio, destinoCompleto, f.codigo_postal, f.localidad, f.provincia]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lineas.length, cargando, claveDeEnvio, subtotalDelMedio, destinoCompleto, f.codigo_postal, f.localidad, f.provincia, recotizar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const elegida = opciones?.find((o) => o.id === f.opcion_envio) ?? null;
   const conSucursal = elegida !== null && formaDe(elegida) === "sucursal";
@@ -243,9 +251,9 @@ export default function Checkout() {
 
   async function confirmar(evento: FormEvent) {
     evento.preventDefault();
-    const nuevosErrores = validar(f);
+    const nuevosErrores = { ...validar(f), ...(faltaSucursal ? { sucursal_id: "Elegí la sucursal donde retirás." } : {}) };
     setErrores(nuevosErrores);
-    if (Object.keys(nuevosErrores).length > 0 || !listoParaComprar || !elegida || faltaSucursal) return;
+    if (Object.keys(nuevosErrores).length > 0 || !listoParaComprar || !elegida || cotizando) return;
     setEnviando(true);
     setErrorDelServidor(null);
     // Con la compra ya creada la página se va (al pago o a la compra): el botón no se vuelve a habilitar.
@@ -264,6 +272,7 @@ export default function Checkout() {
           provincia: f.provincia,
           opcion: elegida.id,
           sucursal_id: conSucursal ? Number(f.sucursal_id) : undefined,
+          precio_visto: elegida.precio,
         },
         medio_pago: f.medio_pago,
         cupon: f.cupon.trim() || undefined,
@@ -314,7 +323,10 @@ export default function Checkout() {
         window.location.replace(`/compra/${creado.id}?t=${creado.token}`);
         return;
       }
-      setErrorDelServidor(e instanceof Error ? e.message : "No se pudo crear el pedido.");
+      const mensaje = e instanceof Error ? e.message : "No se pudo crear el pedido.";
+      setErrorDelServidor(mensaje);
+      // El envío cambió desde que se cotizó (otro precio, o el transporte ya no cotiza): se cotiza de nuevo.
+      if (/^El envío cambió/.test(mensaje)) setRecotizar((n) => n + 1);
     } finally {
       if (!creado) setEnviando(false);
     }
@@ -450,7 +462,8 @@ export default function Checkout() {
                   elegidaId={f.opcion_envio}
                   onElegir={(id) => setF((previo) => (previo.opcion_envio === id ? previo : { ...previo, opcion_envio: id, sucursal_id: "" }))}
                   sucursalId={f.sucursal_id}
-                  onElegirSucursal={(id) => setF((previo) => ({ ...previo, sucursal_id: id }))}
+                  onElegirSucursal={(id) => cambiar("sucursal_id", id)}
+                  errorDeSucursal={errores.sucursal_id}
                 />
               )}
             </div>
@@ -536,7 +549,7 @@ export default function Checkout() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{elegida?.transporte ? `Envío con ${elegida.transporte}` : "Envío"}</span>
-              <span className="shrink-0 tabular-nums">{!elegida ? (cotizando ? "Cotizando" : "A calcular") : elegida.gratis ? "Sin cargo" : formatearPesos(elegida.precio)}</span>
+              <span className="shrink-0 tabular-nums">{cotizando ? "Cotizando" : !elegida ? "A calcular" : elegida.gratis ? "Sin cargo" : formatearPesos(elegida.precio)}</span>
             </div>
             {elegida && textoDeDemora(elegida) && <p className="text-xs text-muted-foreground">{textoDeDemora(elegida)} desde que se acredita el pago.</p>}
             <div className="flex justify-between border-t border-border pt-3 text-base font-bold">
@@ -551,7 +564,7 @@ export default function Checkout() {
               </label>
             )}
             {errorDelServidor && <p className="rounded-xl bg-error-fondo p-3 text-sm text-danger">{errorDelServidor}</p>}
-            <Button type="submit" size="lg" className="w-full" disabled={enviando || !listoParaComprar || !elegida || faltaSucursal}>
+            <Button type="submit" size="lg" className="w-full" disabled={enviando || cotizando || !listoParaComprar || !elegida}>
               {abriendoElPago ? `Abriendo ${proveedorEnLinea(f.medio_pago) ?? "el pago"}` : enviando ? "Creando tu pedido" : "Confirmar la compra"}
             </Button>
             <p className="text-xs text-muted-foreground">

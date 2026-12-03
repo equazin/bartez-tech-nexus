@@ -37,6 +37,8 @@ export interface DireccionDeEnvio {
   /** El id de la opción de envío elegida (un transporte, a domicilio o con retiro en sucursal). */
   opcion: string;
   sucursal_id?: number;
+  /** El precio del envío que se mostró: si al confirmar cambió, el servidor pide elegir de nuevo. */
+  precio_visto?: number;
 }
 
 export interface PedidoNuevo {

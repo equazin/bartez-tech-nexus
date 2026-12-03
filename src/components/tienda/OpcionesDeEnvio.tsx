@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { formatearPesos } from "@/lib/tienda/dinero";
-import { fechaEstimada, formaDe, plazoDe, textoDeDemora, type FormaDeEntrega, type OpcionDeEnvio } from "@/lib/tienda/envios";
+import { fechaEstimada, formaDe, laMasRapida, textoDeDemora, type FormaDeEntrega, type OpcionDeEnvio } from "@/lib/tienda/envios";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,13 +23,15 @@ interface Props {
   onElegir: (id: string) => void;
   sucursalId: string;
   onElegirSucursal: (id: string) => void;
+  /** "Elegí la sucursal donde retirás.", cuando se quiso confirmar sin elegirla. */
+  errorDeSucursal?: string;
 }
 
 function Etiqueta({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-foreground">{children}</span>;
+  return <span className="rounded-chip bg-accent px-2.5 py-0.5 text-xs font-medium text-foreground">{children}</span>;
 }
 
-export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onElegirSucursal }: Props) {
+export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onElegirSucursal, errorDeSucursal }: Props) {
   const [verTodas, setVerTodas] = useState(false);
   const idDeLaLista = useId();
   const elegida = opciones.find((o) => o.id === elegidaId) ?? null;
@@ -46,12 +48,15 @@ export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onE
   const lista = porForma[formaElegida];
   const hayGratis = lista.some((o) => o.gratis);
   const varias = lista.length > 1;
-  const masBarata = lista[0]?.id;
-  const masRapida = varias ? [...lista].sort((a, b) => plazoDe(a) - plazoDe(b))[0]?.id : undefined;
+  // "Más barato" solo si de verdad es la más barata (sin empate con la segunda).
+  const masBarata = varias && lista[0].precio < lista[1].precio ? lista[0].id : undefined;
+  const masRapida = laMasRapida(lista);
+  // A la vista: las más baratas, la más rápida y siempre la elegida.
   const aLaVista = new Set(lista.slice(0, A_LA_VISTA).map((o) => o.id));
   if (masRapida) aLaVista.add(masRapida);
+  if (elegidaId) aLaVista.add(elegidaId);
   const visibles = verTodas ? lista : lista.filter((o) => aLaVista.has(o.id));
-  const ocultas = lista.length - visibles.length;
+  const plegables = lista.length - lista.filter((o) => aLaVista.has(o.id)).length;
 
   function elegirForma(forma: FormaDeEntrega) {
     const primera = porForma[forma][0];
@@ -63,7 +68,7 @@ export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onE
   return (
     <div className="space-y-3">
       {formas.length > 1 && (
-        <div className="grid grid-cols-2 gap-1.5 rounded-full border border-border bg-card p-1" role="group" aria-label="Forma de entrega">
+        <div className="grid grid-cols-2 gap-1.5 rounded-chip border border-border bg-card p-1" role="group" aria-label="Forma de entrega">
           {formas.map((forma) => {
             const activa = forma === formaElegida;
             return (
@@ -73,14 +78,12 @@ export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onE
                 onClick={() => elegirForma(forma)}
                 aria-pressed={activa}
                 className={cn(
-                  "flex min-h-[52px] flex-col items-center justify-center rounded-full px-3 py-1.5 text-sm transition-colors",
-                  activa ? "bg-accent text-foreground" : "text-foreground hover:bg-secondary",
+                  "flex min-h-[52px] flex-col items-center justify-center rounded-chip border px-3 py-1.5 text-sm transition-colors",
+                  activa ? "border-foreground bg-foreground text-background" : "border-transparent text-foreground hover:bg-secondary",
                 )}
               >
                 <span className="font-bold">{NOMBRE_DE_LA_FORMA[forma]}</span>
-                <span className="text-xs text-muted-foreground">
-                  {porForma[forma][0].gratis ? "sin cargo" : `desde ${formatearPesos(porForma[forma][0].precio)}`}
-                </span>
+                <span className="text-xs">{porForma[forma][0].gratis ? "sin cargo" : `desde ${formatearPesos(porForma[forma][0].precio)}`}</span>
               </button>
             );
           })}
@@ -117,23 +120,23 @@ export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onE
             </label>
           );
         })}
-        {ocultas > 0 && (
-          <button
-            type="button"
-            onClick={() => setVerTodas(true)}
-            aria-expanded={false}
-            aria-controls={idDeLaLista}
-            className="min-h-11 rounded-xl border border-input px-4 text-sm font-bold text-foreground hover:bg-secondary"
-          >
-            {ocultas === 1 ? "Ver 1 opción más" : `Ver ${ocultas} opciones más`}
-          </button>
-        )}
       </div>
+      {plegables > 0 && (
+        <button
+          type="button"
+          onClick={() => setVerTodas((previo) => !previo)}
+          aria-expanded={verTodas}
+          aria-controls={idDeLaLista}
+          className="min-h-11 rounded-xl border border-input px-4 text-sm font-bold text-foreground hover:bg-secondary"
+        >
+          {verTodas ? "Ver menos opciones" : plegables === 1 ? "Ver 1 opción más" : `Ver ${plegables} opciones más`}
+        </button>
+      )}
 
       {elegida && formaElegida === "sucursal" && (
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{elegida.transporte ? `Sucursal de ${elegida.transporte} donde retirás` : "Sucursal donde retirás"}</span>
-          <select value={sucursalId} onChange={(e) => onElegirSucursal(e.target.value)} className={CLASE_SELECT}>
+          <select value={sucursalId} onChange={(e) => onElegirSucursal(e.target.value)} className={CLASE_SELECT} aria-invalid={Boolean(errorDeSucursal)}>
             <option value="">Elegí la sucursal</option>
             {(elegida.sucursales ?? []).map((s) => (
               <option key={s.id} value={String(s.id)}>
@@ -141,6 +144,7 @@ export function OpcionesDeEnvio({ opciones, elegidaId, onElegir, sucursalId, onE
               </option>
             ))}
           </select>
+          {errorDeSucursal && <span className="block text-danger">{errorDeSucursal}</span>}
         </label>
       )}
 

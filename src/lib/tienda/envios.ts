@@ -71,7 +71,8 @@ export async function cotizarEnvioADestino(
   const respuesta = await fetch("/api/envios?recurso=cotizar", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, subtotal, destino }),
+    // version 2: una opción por transporte (sin ella, el servidor responde la más barata de cada forma).
+    body: JSON.stringify({ items, subtotal, destino, version: 2 }),
   });
   const json = (await respuesta.json().catch(() => ({}))) as { data?: { opciones?: OpcionDeEnvio[]; error?: string }; error?: string };
   if (!respuesta.ok) return { opciones: [], error: json.error ?? "No pudimos cotizar el envío. Probá en un rato." };
@@ -85,22 +86,46 @@ export const formaDe = (o: Pick<OpcionDeEnvio, "id" | "forma">): FormaDeEntrega 
  * manda como fecha (2026-12-17) o fecha y hora; se toma el día en Argentina.
  */
 export function fechaEstimada(texto: string | null | undefined, hoy: Date = new Date()): string | null {
-  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto ?? "");
-  if (!partes) return null;
-  // Al mediodía de Argentina, para que el huso no la corra de día.
-  const fecha = new Date(Date.UTC(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]), 15));
-  if (Number.isNaN(fecha.getTime()) || fecha.getTime() < hoy.getTime() - 24 * 3_600_000) return null;
-  return new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" })
-    .format(fecha)
-    .replace(",", "");
+  const fecha = fechaDeLaEntrega(texto);
+  // Una fecha de hoy o anterior ya no dice nada: los días cuentan desde que se acredita el pago.
+  if (!fecha || diaEnArgentina(fecha) <= diaEnArgentina(hoy)) return null;
+  return new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: ZONA_ARGENTINA }).format(fecha).replace(",", "");
 }
 
-/** Para ordenar por rapidez: los días hábiles máximos (o mínimos) y, a igual plazo, la fecha estimada. */
-export function plazoDe(o: Pick<OpcionDeEnvio, "demora_dias_min" | "demora_dias_max" | "entrega_estimada">): number {
-  const dias = o.demora_dias_max ?? o.demora_dias_min;
-  const fecha = /^(\d{4})-(\d{2})-(\d{2})/.exec(o.entrega_estimada ?? "");
-  const desempate = fecha ? Date.UTC(Number(fecha[1]), Number(fecha[2]) - 1, Number(fecha[3])) / 1e13 : 0.99;
-  return (dias ?? 999) + desempate;
+const ZONA_ARGENTINA = "America/Argentina/Buenos_Aires";
+
+/** "2026-12-17" en el huso de Argentina: se compara como texto. */
+const diaEnArgentina = (fecha: Date): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_ARGENTINA, year: "numeric", month: "2-digit", day: "2-digit" }).format(fecha);
+
+/** Con hora y huso (Z o -03:00) vale ese instante; una fecha sola se toma al mediodía de Argentina. */
+function fechaDeLaEntrega(texto: string | null | undefined): Date | null {
+  const limpio = (texto ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(limpio)) {
+    const instante = new Date(limpio);
+    return Number.isNaN(instante.getTime()) ? null : instante;
+  }
+  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(limpio);
+  if (!partes) return null;
+  const fecha = new Date(Date.UTC(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]), 15));
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
+}
+
+/**
+ * La opción "Más rápido" de una lista: si todas traen fecha estimada, la de fecha más temprana; si no, la de menos
+ * días hábiles. Solo si es estrictamente más rápida que todas las demás; si empatan o faltan datos, ninguna.
+ */
+export function laMasRapida(lista: OpcionDeEnvio[]): string | undefined {
+  if (lista.length < 2) return undefined;
+  const fechas = lista.map((o) => fechaDeLaEntrega(o.entrega_estimada));
+  const conFecha = fechas.every((f): f is Date => f !== null);
+  const clave = (o: OpcionDeEnvio, i: number): number | null =>
+    conFecha ? Number(diaEnArgentina(fechas[i] as Date).replace(/-/g, "")) : (o.demora_dias_max ?? o.demora_dias_min);
+  const claves = lista.map(clave);
+  if (claves.some((c) => c === null)) return undefined;
+  const minimo = Math.min(...(claves as number[]));
+  const empatadas = claves.filter((c) => c === minimo).length;
+  return empatadas === 1 ? lista[claves.indexOf(minimo)].id : undefined;
 }
 
 export function textoDeDemora(cotizacion: Pick<CotizacionDeEnvio, "demora_dias_min" | "demora_dias_max">): string {
