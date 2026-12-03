@@ -1,11 +1,11 @@
-import { AlertTriangle, Banknote, FileText, FlaskConical, Package, RotateCcw, Tag, Truck, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Banknote, FileText, FlaskConical, Package, PackageCheck, RotateCcw, Tag, Truck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tab } from "@/components/admin/layout/adminNavConfig";
 import type { ResumenDelTablero } from "@/lib/api/tablero";
 import { contar, pesos } from "@/lib/panel/formatos";
 import { haceCuanto } from "@/lib/panel/periodos";
-import type { PedidosEnCurso } from "@/lib/panel/ventas";
+import { DIAS_PARA_REVISAR_LA_ENTREGA, type PedidosEnCurso } from "@/lib/panel/ventas";
 import { Tarjeta, Vacio } from "./piezas";
 
 interface Pendiente {
@@ -22,6 +22,12 @@ interface Pendiente {
 /** La sincronización corre dos veces por día: pasado este tiempo sin terminar, se perdió más de una corrida. */
 const HORAS_SIN_SINCRONIZAR = 26;
 
+/** "Andreani", "Andreani y OCA", "Andreani, OCA y otro transporte". */
+function listaEnPalabras(nombres: readonly string[]): string {
+  if (nombres.length <= 1) return nombres[0] ?? "";
+  return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+}
+
 /** "La más vieja se pagó hace 3 h." Sin fecha no dice nada. */
 function desdeCuando(inicio: string, fecha: string | null, ahora: Date): string {
   const hace = haceCuanto(fecha, ahora);
@@ -30,7 +36,7 @@ function desdeCuando(inicio: string, fecha: string | null, ahora: Date): string 
 
 function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | null, ahora: Date): Pendiente[] {
   const pendientes: Pendiente[] = [];
-  const { esperandoTransferencia, pagados, enPreparacion, sinFactura } = enCurso;
+  const { esperandoTransferencia, pagados, enPreparacion, enCaminoSinAviso, sinFactura } = enCurso;
 
   if (esperandoTransferencia.cantidad > 0) {
     pendientes.push({
@@ -58,6 +64,26 @@ function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | n
       icono: Truck,
       titulo: contar(enPreparacion.cantidad, "compra en preparación sin despachar", "compras en preparación sin despachar"),
       detalle: desdeCuando("La más vieja pasó a preparación", enPreparacion.masViejo, ahora) || "Todavía no se despacharon.",
+      destino: "orders",
+      boton: "Ir a Pedidos",
+    });
+  }
+  if (enCaminoSinAviso.cantidad > 0) {
+    const transportes = listaEnPalabras(enCaminoSinAviso.transportes);
+    pendientes.push({
+      clave: "entregas-sin-aviso",
+      icono: PackageCheck,
+      titulo: contar(
+        enCaminoSinAviso.cantidad,
+        `compra despachada hace más de ${DIAS_PARA_REVISAR_LA_ENTREGA} días, sin aviso de entrega`,
+        `compras despachadas hace más de ${DIAS_PARA_REVISAR_LA_ENTREGA} días, sin aviso de entrega`,
+      ),
+      detalle: [
+        `${transportes ? `Van con ${transportes} y nada` : "Nada"} avisa cuando llegan: mirá el seguimiento y, si ya llegaron, marcalas entregadas en el pedido.`,
+        desdeCuando("La más vieja salió", enCaminoSinAviso.masViejo, ahora),
+      ]
+        .filter(Boolean)
+        .join(" "),
       destino: "orders",
       boton: "Ir a Pedidos",
     });

@@ -22,6 +22,10 @@ export interface PedidoDelTablero {
   pagado_en?: string | null;
   preparando_en?: string | null;
   enviado_en?: string | null;
+  /** El transporte cargado a mano en el panel (andreani, oca, otro, propio) o zipnova. */
+  shipping_provider?: string | null;
+  /** Con envío de Zipnova, el aviso de Zipnova la pasa sola a entregada. */
+  zipnova_envio_id?: number | null;
   comprador_nombre?: string | null;
   factura_path?: string | null;
   envio_detalle?: DetalleDelEnvio | null;
@@ -183,24 +187,51 @@ function agrupar(pedidos: readonly PedidoDelTablero[], fecha: (p: PedidoDelTable
   return { cantidad: pedidos.length, total, masViejo };
 }
 
+/** Días desde el despacho a partir de los cuales una compra sin aviso de entrega se recuerda en "Para hacer". */
+export const DIAS_PARA_REVISAR_LA_ENTREGA = 3;
+
+const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA", otro: "otro transporte", propio: "logística propia" };
+
+export interface EnCaminoSinAviso extends GrupoDePedidos {
+  /** Los transportes cargados en esas compras, para decirlo en el recordatorio ("Andreani", "OCA"). */
+  transportes: string[];
+}
+
 export interface PedidosEnCurso {
   esperandoTransferencia: GrupoDePedidos;
   esperandoMercadoPago: GrupoDePedidos;
   pagados: GrupoDePedidos;
   enPreparacion: GrupoDePedidos;
   enCamino: GrupoDePedidos;
+  /**
+   * En camino hace más de DIAS_PARA_REVISAR_LA_ENTREGA días y sin envío de Zipnova: nada avisa cuando llegan (Andreani
+   * no da su API sin un mínimo de envíos por mes), así que hay que mirar el seguimiento y marcarlas entregadas a mano.
+   */
+  enCaminoSinAviso: EnCaminoSinAviso;
   sinFactura: GrupoDePedidos;
 }
 
 /** Lo que está abierto ahora, sin importar el período. */
-export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[]): PedidosEnCurso {
+export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date = new Date()): PedidosEnCurso {
   const pendientes = pedidos.filter((p) => p.status === "pendiente_pago");
+  const enviados = pedidos.filter((p) => p.status === "enviado");
+  const limite = ahora.getTime() - DIAS_PARA_REVISAR_LA_ENTREGA * 24 * 60 * 60 * 1000;
+  const sinAviso = enviados.filter((p) => {
+    if (p.zipnova_envio_id) return false;
+    const despacho = p.enviado_en ? new Date(p.enviado_en).getTime() : Number.NaN;
+    return Number.isFinite(despacho) && despacho <= limite;
+  });
+  // Las que no tienen transporte cargado (por ejemplo, lo que despacha directo un mayorista) no suman un nombre.
+  const transportes = [
+    ...new Set(sinAviso.map((p) => NOMBRE_DEL_TRANSPORTE[(p.shipping_provider ?? "").trim().toLowerCase()]).filter((n): n is string => Boolean(n))),
+  ];
   return {
     esperandoTransferencia: agrupar(pendientes.filter((p) => p.payment_method === "transferencia"), (p) => p.created_at),
     esperandoMercadoPago: agrupar(pendientes.filter((p) => p.payment_method !== "transferencia"), (p) => p.created_at),
     pagados: agrupar(pedidos.filter((p) => p.status === "pagado"), (p) => p.pagado_en ?? p.created_at),
     enPreparacion: agrupar(pedidos.filter((p) => p.status === "preparando"), (p) => p.preparando_en ?? p.pagado_en),
-    enCamino: agrupar(pedidos.filter((p) => p.status === "enviado"), (p) => p.enviado_en),
+    enCamino: agrupar(enviados, (p) => p.enviado_en),
+    enCaminoSinAviso: { ...agrupar(sinAviso, (p) => p.enviado_en), transportes },
     sinFactura: agrupar(pedidos.filter((p) => estaPagado(p.status) && !p.factura_path), (p) => p.pagado_en ?? p.created_at),
   };
 }

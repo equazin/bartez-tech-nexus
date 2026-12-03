@@ -108,7 +108,7 @@ export function TableroDeLaTienda({
   const pagos = useMemo(() => pagosPorPedido(resumen?.pagos ?? []), [resumen]);
   const ventas = useMemo(() => resumirVentas(pedidos, pagos, periodo), [pedidos, pagos, periodo]);
   const ventasAntes = useMemo(() => resumirVentas(pedidos, pagos, periodo.anterior), [pedidos, pagos, periodo]);
-  const enCurso = useMemo(() => pedidosEnCurso(pedidos), [pedidos]);
+  const enCurso = useMemo(() => pedidosEnCurso(pedidos, ahora), [pedidos, ahora]);
   const compras = useMemo(() => comprasDelRango(pedidos, periodo), [pedidos, periodo]);
 
   const visitas = resumen?.visitas ?? null;
