@@ -4,7 +4,7 @@
  * cuenta. La ganancia es la misma del detalle del pedido (cuentasDelPedido).
  */
 
-import { cobraComision, cuentasDelPedido, IVA_GENERAL, type DetalleDelEnvio, type LineaDeLaTienda } from "./cuentasDelPedido";
+import { claveDeLinea, cobraComision, cuentasDelPedido, IVA_GENERAL, type CostosReales, type DetalleDelEnvio, type LineaDeLaTienda } from "./cuentasDelPedido";
 import { estaPagado, nombreDelMedio } from "./pedidosDeLaTienda";
 import { diaDeArgentina } from "./periodos";
 
@@ -104,7 +104,12 @@ export function ventasDelRango(pedidos: readonly PedidoDelTablero[], rango: Rang
   return pedidos.filter((p) => estaPagado(p.status) && enRango(diaDeArgentina(p.pagado_en), rango));
 }
 
-export function resumirVentas(pedidos: readonly PedidoDelTablero[], pagos: ReadonlyMap<number, PagoDelTablero>, rango: Rango): ResumenDeVentas {
+export function resumirVentas(
+  pedidos: readonly PedidoDelTablero[],
+  pagos: ReadonlyMap<number, PagoDelTablero>,
+  rango: Rango,
+  costosReales: ReadonlyMap<number, CostosReales> = new Map(),
+): ResumenDeVentas {
   const ventas = ventasDelRango(pedidos, rango);
   const porMedio = new Map<string, VentaPorMedio>();
   const porDia = new Map<string, { cobrado: number; compras: number }>();
@@ -120,7 +125,7 @@ export function resumirVentas(pedidos: readonly PedidoDelTablero[], pagos: Reado
     // Un reintegro parcial deja la compra cobrada, pero por menos.
     const reintegrado = Math.min(Number(pago?.reintegrado ?? 0), Number(pedido.total));
     const reintegradoNeto = reintegrado / (1 + IVA_GENERAL);
-    const cuentas = cuentasDelPedido(pedido, pago?.comision);
+    const cuentas = cuentasDelPedido(pedido, pago?.comision, costosReales.get(Number(pedido.id)));
     const cobradoDeEsta = cuentas.cobrado - reintegrado;
     cobrado += cobradoDeEsta;
     cobradoNeto += cuentas.cobradoNeto - reintegradoNeto;
@@ -137,7 +142,7 @@ export function resumirVentas(pedidos: readonly PedidoDelTablero[], pagos: Reado
     porDia.set(dia, { cobrado: delDia.cobrado + cobradoDeEsta, compras: delDia.compras + 1 });
 
     for (const linea of Array.isArray(pedido.products) ? pedido.products : []) {
-      const clave = typeof linea.product_id === "number" ? `p${linea.product_id}` : `s${linea.servicio_id ?? linea.name}`;
+      const clave = claveDeLinea(linea);
       const cantidad = Number(linea.quantity ?? 0);
       const iva = Number(linea.iva_rate ?? 21) / 100;
       const precio = Number(linea.precio_final ?? Number(linea.unit_price ?? 0) * (1 + iva));

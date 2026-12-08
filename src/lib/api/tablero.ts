@@ -5,7 +5,9 @@
  */
 
 import { supabase } from "@/lib/supabase";
+import type { CostosReales } from "@/lib/panel/cuentasDelPedido";
 import type { PagoDelTablero } from "@/lib/panel/ventas";
+import { leerCostosDeLosPedidos } from "./costosDelPedido";
 
 export interface VisitasDelDia {
   dia: string;
@@ -74,6 +76,8 @@ export interface ResumenDelTablero {
   dolar: DolarDelTablero | null;
   sincronizacion: SincronizacionDelTablero | null;
   pagos: PagoDelTablero[];
+  /** Los costos cargados a mano, por pedido. Vacío si quien mira no es administrador. */
+  costosReales: ReadonlyMap<number, CostosReales>;
   arrepentimientosAbiertos: number;
   pendienteVenceHoras: number | null;
 }
@@ -168,7 +172,7 @@ function leerPagos(crudo: unknown): PagoDelTablero[] {
 
 /** `desde` y `hasta` son días de Argentina (AAAA-MM-DD), los dos incluidos. */
 export async function leerTablero(desde: string, hasta: string): Promise<ResumenDelTablero> {
-  const { data, error } = await supabase.rpc("panel_tablero", { p_desde: desde, p_hasta: hasta });
+  const [{ data, error }, costosReales] = await Promise.all([supabase.rpc("panel_tablero", { p_desde: desde, p_hasta: hasta }), leerCostosDeLosPedidos()]);
   if (error) throw new Error(error.message || "No se pudo leer el resumen de la tienda.");
   const r = objeto(data);
   const d = objeto(r.dolar);
@@ -181,6 +185,7 @@ export async function leerTablero(desde: string, hasta: string): Promise<Resumen
     dolar,
     sincronizacion: leerSincronizacion(r.sincronizacion),
     pagos: leerPagos(r.pagos),
+    costosReales,
     arrepentimientosAbiertos: numero(r.arrepentimientos_abiertos),
     pendienteVenceHoras: numeroONulo(r.pendiente_vence_horas),
   };

@@ -40,6 +40,27 @@ export interface PedidoParaCuentas {
   products: LineaDeLaTienda[];
 }
 
+/**
+ * Lo que se pagó de verdad, cargado a mano en el pedido (tabla pedido_costos). El costo guardado al vender no se toca:
+ * lo que no está acá usa ese.
+ */
+export interface CostosReales {
+  /** Con IVA. Nulo: vale el costo cotizado. */
+  envioConIva: number | null;
+  /** Costo unitario con IVA de cada línea, por claveDeLinea. */
+  productos: Readonly<Record<string, number>>;
+  nota: string | null;
+}
+
+export interface CostoDeLinea {
+  /** Costo unitario con IVA que vale para las cuentas. Nulo: sin costo cargado. */
+  unitarioConIva: number | null;
+  /** El que se guardó al vender. */
+  originalConIva: number | null;
+  /** Si el que vale se cargó a mano. */
+  esReal: boolean;
+}
+
 export interface CuentasDelPedido {
   cobrado: number;
   cobradoNeto: number;
@@ -63,6 +84,20 @@ export const esDeMercadoPago = (medio: string | null | undefined): boolean => me
 /** Los medios que cobran comisión por venta (todos menos la transferencia). */
 export const cobraComision = (medio: string | null | undefined): boolean => esDeMercadoPago(medio) || medio === "mobbex" || medio === "openpay";
 
+/** Identifica una línea dentro de su pedido: un producto o un servicio aparece una sola vez. */
+export const claveDeLinea = (l: Pick<LineaDeLaTienda, "product_id" | "servicio_id" | "name">): string =>
+  typeof l.product_id === "number" ? `p${l.product_id}` : `s${l.servicio_id ?? l.name}`;
+
+const ivaDeLinea = (l: LineaDeLaTienda): number => Number(l.iva_rate ?? 21) / 100;
+
+export function costoDeLaLinea(l: LineaDeLaTienda, reales?: CostosReales | null): CostoDeLinea {
+  const alVender = Number(l.cost_price ?? 0);
+  const originalConIva = alVender > 0 ? alVender * (1 + ivaDeLinea(l)) : null;
+  const real = reales?.productos[claveDeLinea(l)];
+  return real === undefined ? { unitarioConIva: originalConIva, originalConIva, esReal: false } : { unitarioConIva: real, originalConIva, esReal: true };
+}
+
+/** El costo del envío que se guardó al vender, sin lo cargado a mano. */
 export function costoDelEnvio(p: Pick<PedidoParaCuentas, "envio_detalle" | "shipping_cost">): { monto: number | null; origen: string } {
   const detalle = p.envio_detalle ?? null;
   if (typeof detalle?.costo === "number") return { monto: detalle.costo, origen: detalle.zipnova ? "cotización de Zipnova" : "tarifa del envío" };
@@ -74,9 +109,9 @@ export function costoDelEnvio(p: Pick<PedidoParaCuentas, "envio_detalle" | "ship
 
 /**
  * `comisionInformada` es la que informó Mercado Pago al acreditar el pago; nula o sin definir mientras no se sabe.
- * Con transferencia no hay comisión y el valor se ignora.
+ * Con transferencia no hay comisión y el valor se ignora. `reales` son los costos cargados a mano, si hay.
  */
-export function cuentasDelPedido(pedido: PedidoParaCuentas, comisionInformada: number | null | undefined): CuentasDelPedido {
+export function cuentasDelPedido(pedido: PedidoParaCuentas, comisionInformada: number | null | undefined, reales?: CostosReales | null): CuentasDelPedido {
   const lineas = Array.isArray(pedido.products) ? pedido.products : [];
   let ventaProductosNeta = 0;
   let costoNeto = 0;
@@ -84,20 +119,21 @@ export function cuentasDelPedido(pedido: PedidoParaCuentas, comisionInformada: n
   let sinCosto = 0;
   for (const l of lineas) {
     ventaProductosNeta += Number(l.total_price ?? 0);
-    if (l.cost_price === null || l.cost_price === undefined || Number(l.cost_price) <= 0) {
+    const { unitarioConIva } = costoDeLaLinea(l, reales);
+    if (unitarioConIva === null) {
       sinCosto += 1;
       continue;
     }
-    const iva = Number(l.iva_rate ?? 21) / 100;
-    costoNeto += Number(l.cost_price) * l.quantity;
-    costoConIva += Number(l.cost_price) * (1 + iva) * l.quantity;
+    costoConIva += unitarioConIva * l.quantity;
+    costoNeto += (unitarioConIva / (1 + ivaDeLinea(l))) * l.quantity;
   }
   const subtotal = Number(pedido.subtotal ?? 0);
   const descuento = Number(pedido.discount_amount ?? 0);
   // El descuento sale de precios con IVA: se le saca el IVA en la misma proporción que a los productos.
   const descuentoNeto = subtotal > 0 ? descuento * (ventaProductosNeta / subtotal) : descuento / (1 + IVA_GENERAL);
   const envioCobrado = Number(pedido.shipping_cost ?? 0);
-  const envio = costoDelEnvio(pedido);
+  const envioReal = reales?.envioConIva ?? null;
+  const envio = envioReal === null ? costoDelEnvio(pedido) : { monto: envioReal, origen: "lo que se pagó" };
   const comision = cobraComision(pedido.payment_method) ? (comisionInformada ?? null) : 0;
 
   const cobrado = Number(pedido.total);

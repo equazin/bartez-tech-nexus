@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/AuthContext";
+import { leerCostosDelPedido } from "@/lib/api/costosDelPedido";
 import { supabase } from "@/lib/supabase";
-import { IVA_GENERAL, cuentasDelPedido, esDeMercadoPago, type DetalleDelEnvio, type LineaDeLaTienda } from "@/lib/panel/cuentasDelPedido";
+import { IVA_GENERAL, costoDeLaLinea, costoDelEnvio, cuentasDelPedido, esDeMercadoPago, type CostosReales, type DetalleDelEnvio, type LineaDeLaTienda } from "@/lib/panel/cuentasDelPedido";
+import { EditarCostosDelPedido } from "./EditarCostosDelPedido";
 
 /**
  * El detalle de una compra de la tienda en el panel, en pesos: qué se vendió y a qué proveedor se le compra, el costo
  * de cada producto, el costo del envío, la comisión de Mercado Pago y la ganancia bruta que queda. Solo para el panel:
  * el costo y el margen nunca salen por la API pública. Las cuentas son las mismas que usa el tablero
- * (src/lib/panel/cuentasDelPedido.ts).
+ * (src/lib/panel/cuentasDelPedido.ts). El administrador puede cargar lo que pagó de verdad por el envío y los productos.
  */
 
 export interface PedidoDeLaTiendaFila {
@@ -58,6 +62,11 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
   const [pago, setPago] = useState<PagoDelPedido | null>(null);
   const [proveedores, setProveedores] = useState<Map<number, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  const [costos, setCostos] = useState<CostosReales | null>(null);
+  /** Hasta leer los costos cargados no se deja editar: guardar encima los borraría. */
+  const [costosLeidos, setCostosLeidos] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const { isAdmin } = useAuth();
 
   const lineas = useMemo(() => (Array.isArray(pedido.products) ? pedido.products : []), [pedido.products]);
 
@@ -102,7 +111,29 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
     };
   }, [pedido.id, lineas]);
 
-  const cuentas = useMemo(() => cuentasDelPedido({ ...pedido, products: lineas }, pago?.detalle?.comision), [lineas, pedido, pago]);
+  useEffect(() => {
+    let cancelado = false;
+    setCostos(null);
+    setCostosLeidos(false);
+    setEditando(false);
+    if (!isAdmin) return;
+    leerCostosDelPedido(Number(pedido.id))
+      .then((leidos) => {
+        if (cancelado) return;
+        setCostos(leidos);
+        setCostosLeidos(true);
+      })
+      .catch((e: unknown) => {
+        if (!cancelado) setError(e instanceof Error ? e.message : "No se pudieron leer los costos cargados.");
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [pedido.id, isAdmin]);
+
+  const paraCuentas = useMemo(() => ({ ...pedido, products: lineas }), [pedido, lineas]);
+  const cuentas = useMemo(() => cuentasDelPedido(paraCuentas, pago?.detalle?.comision, costos), [paraCuentas, pago, costos]);
+  const envioAlVender = costoDelEnvio(pedido);
 
   const medio = MEDIOS[pedido.payment_method ?? ""] ?? pedido.payment_method ?? "Sin dato";
   const estadoDelPago = pago ? (ESTADOS_DE_PAGO[pago.estado] ?? pago.estado) : null;
@@ -145,7 +176,7 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
           <tbody>
             {lineas.map((l, i) => {
               const iva = Number(l.iva_rate ?? 21) / 100;
-              const costo = l.cost_price !== null && l.cost_price !== undefined && Number(l.cost_price) > 0 ? Number(l.cost_price) * (1 + iva) * l.quantity : null;
+              const costo = costoDeLaLinea(l, costos);
               const precio = (l.precio_final ?? Number(l.unit_price) * (1 + iva)) * l.quantity;
               const proveedor = l.servicio_id ? "Servicio de Teqo" : (l.proveedor ?? (l.product_id ? proveedores.get(l.product_id) : undefined) ?? "Sin proveedor");
               return (
@@ -156,7 +187,12 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
                   </td>
                   <td className="py-2 pr-2 text-muted-foreground">{proveedor}</td>
                   <td className="py-2 text-center text-muted-foreground">{l.quantity}</td>
-                  <td className="py-2 text-right tabular-nums text-foreground">{costo === null ? "Sin costo" : fmt(costo)}</td>
+                  <td className="py-2 text-right tabular-nums text-foreground">
+                    {costo.unitarioConIva === null ? "Sin costo" : fmt(costo.unitarioConIva * l.quantity)}
+                    {costo.esReal && (
+                      <span className="block text-[10px] text-muted-foreground">al vender {costo.originalConIva === null ? "sin dato" : fmt(costo.originalConIva * l.quantity)}</span>
+                    )}
+                  </td>
                   <td className="py-2 text-right font-semibold tabular-nums text-foreground">{fmt(precio)}</td>
                 </tr>
               );
@@ -164,6 +200,17 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
           </tbody>
         </table>
       </div>
+
+      {editando && (
+        <EditarCostosDelPedido
+          orderId={Number(pedido.id)}
+          pedido={paraCuentas}
+          comision={pago?.detalle?.comision}
+          costos={costos}
+          onGuardado={setCostos}
+          onCerrar={() => setEditando(false)}
+        />
+      )}
 
       <div className="rounded-xl border border-border">
         <table className="w-full text-xs">
@@ -203,7 +250,10 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
             <tr className="border-b border-border/60">
               <td className="px-3 py-2 text-foreground">
                 Costo del envío
-                <span className="block text-[10px] text-muted-foreground">{cuentas.envio.origen}</span>
+                <span className="block text-[10px] text-muted-foreground">
+                  {cuentas.envio.origen}
+                  {costos && costos.envioConIva !== null && envioAlVender.monto !== null ? ` · al vender ${fmt(envioAlVender.monto)}` : ""}
+                </span>
               </td>
               <td className="px-3 py-2 text-right text-foreground">{cuentas.envio.monto === null ? "Sin dato" : `−${fmt(cuentas.envio.monto)}`}</td>
               <td className="px-3 py-2 text-right text-muted-foreground">{cuentas.envio.monto === null ? "" : `−${fmt(cuentas.envio.monto / (1 + IVA_GENERAL))}`}</td>
@@ -232,6 +282,14 @@ export function PedidoDeLaTienda({ pedido }: { pedido: PedidoDeLaTiendaFila }) {
           </tbody>
         </table>
       </div>
+      {isAdmin && !editando && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button type="button" size="sm" variant="outline" disabled={!costosLeidos} onClick={() => setEditando(true)}>
+            Editar costos
+          </Button>
+          {costos?.nota && <p className="text-xs text-muted-foreground">Nota de los costos: {costos.nota}</p>}
+        </div>
+      )}
       <p className="text-[11px] text-muted-foreground">
         La ganancia sin IVA es la que queda después de pagar el IVA de la diferencia. No descuenta Ingresos Brutos ni Ganancias. El costo de cada producto
         se guardó con el dólar del día de la compra{lineas[0]?.dolar ? ` ($ ${Number(lineas[0].dolar).toLocaleString("es-AR")})` : ""}.

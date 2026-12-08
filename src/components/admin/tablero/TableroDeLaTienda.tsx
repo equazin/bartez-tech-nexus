@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import type { Tab } from "@/components/admin/layout/adminNavConfig";
+import { ultimoCambioDeCostos } from "@/lib/api/costosDelPedido";
 import { leerTablero, type ResumenDelTablero } from "@/lib/api/tablero";
 import { compacto, contar, entero, pesos, pesosCompactos, porcentaje, variacion } from "@/lib/panel/formatos";
 import { estaPagado } from "@/lib/panel/pedidosDeLaTienda";
@@ -16,7 +17,7 @@ import { ParaHacer } from "./ParaHacer";
 import { Indicador, ListaConBarras, Tarjeta, type FilaConBarra } from "./piezas";
 
 const CLAVE_DEL_PERIODO = "teqo:tablero:periodo";
-/** Al volver al tablero después de este tiempo, se vuelve a leer. */
+/** Al volver al tablero después de este tiempo, o si se cambió el costo de una compra, se vuelve a leer. */
 const VOLVER_A_LEER_MS = 2 * 60 * 1000;
 
 function periodoGuardado(): ClaveDePeriodo {
@@ -84,7 +85,8 @@ export function TableroDeLaTienda({
   }, [periodo.desde, periodo.hasta, ahora, cobradas]);
 
   useEffect(() => {
-    if (activo && leidoEn.current > 0 && Date.now() - leidoEn.current > VOLVER_A_LEER_MS) setAhora(new Date());
+    if (!activo || leidoEn.current === 0) return;
+    if (Date.now() - leidoEn.current > VOLVER_A_LEER_MS || ultimoCambioDeCostos() > leidoEn.current) setAhora(new Date());
   }, [activo]);
 
   const elegirPeriodo = useCallback((nueva: ClaveDePeriodo) => {
@@ -106,8 +108,9 @@ export function TableroDeLaTienda({
   const dePrueba = useMemo(() => deLaTienda.filter(esPrueba), [deLaTienda, esPrueba]);
   const pedidos = useMemo(() => (contarPruebas ? deLaTienda : deLaTienda.filter((p) => !esPrueba(p))), [contarPruebas, deLaTienda, esPrueba]);
   const pagos = useMemo(() => pagosPorPedido(resumen?.pagos ?? []), [resumen]);
-  const ventas = useMemo(() => resumirVentas(pedidos, pagos, periodo), [pedidos, pagos, periodo]);
-  const ventasAntes = useMemo(() => resumirVentas(pedidos, pagos, periodo.anterior), [pedidos, pagos, periodo]);
+  const costosReales = resumen?.costosReales;
+  const ventas = useMemo(() => resumirVentas(pedidos, pagos, periodo, costosReales), [pedidos, pagos, periodo, costosReales]);
+  const ventasAntes = useMemo(() => resumirVentas(pedidos, pagos, periodo.anterior, costosReales), [pedidos, pagos, periodo, costosReales]);
   const enCurso = useMemo(() => pedidosEnCurso(pedidos, ahora), [pedidos, ahora]);
   const compras = useMemo(() => comprasDelRango(pedidos, periodo), [pedidos, periodo]);
 
