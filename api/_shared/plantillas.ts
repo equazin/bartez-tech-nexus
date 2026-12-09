@@ -62,6 +62,17 @@ function tablaDeLineas(lineas: LineaDelEmail[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;">${filas}</table>`;
 }
 
+/** Los productos sin precio: para una compra vencida o un carrito, donde vale el precio del momento. */
+function listaDeProductos(lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>): string {
+  if (lineas.length === 0) return "";
+  const filas = lineas
+    .map((l) => `<tr><td style="padding:8px 0;border-bottom:1px solid #D5D7DC;font-size:14px;">${escapar(l.nombre)}<br><span style="color:#676B73;font-size:12px;">${l.cantidad} ${l.cantidad === 1 ? "unidad" : "unidades"}</span></td></tr>`)
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;">${filas}</table>`;
+}
+
+const formatoDelPlazo = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false });
+
 const parrafo = (texto: string): string => `<p style="margin:0 0 12px;font-size:16px;line-height:24px;">${texto}</p>`;
 const nota = (texto: string): string => `<p style="margin:16px 0 0;font-size:14px;line-height:22px;color:#676B73;">${texto}</p>`;
 
@@ -90,6 +101,44 @@ export function compraRecibidaHTML(params: {
     ${boton(params.enlace, "Ver mi compra y pagar")}
     ${nota("Con ese enlace vas a poder ver el estado del pedido y pagarlo. Si tenés dudas, respondé este email.")}`;
   return base("Recibimos tu compra", cuerpo);
+}
+
+/** Recordatorio a la mitad del plazo: la compra sigue en pie y falta el pago. */
+export function faltaPagarHTML(params: { numero: string; nombre: string; total: number; medioPago: string | null; venceEn: Date | null; lineas: LineaDelEmail[]; enlace: string }): string {
+  const porTransferencia = params.medioPago === "transferencia";
+  const plazo = params.venceEn ? ` Te guardamos los productos hasta el ${escapar(formatoDelPlazo.format(params.venceEn))}.` : "";
+  const cuerpo = `
+    ${parrafo(`Hola ${escapar(params.nombre)}, todavía no recibimos el pago de ${pesos(params.total)} de tu compra <strong>${escapar(params.numero)}</strong>.${plazo}`)}
+    ${tablaDeLineas(params.lineas)}
+    ${boton(params.enlace, porTransferencia ? "Ver los datos para transferir" : "Pagar mi compra")}
+    ${nota(
+      porTransferencia
+        ? "Si ya transferiste, no hace falta que hagas nada más: cuando se acredite te avisamos por email. Si tuviste algún problema, respondé este email y te ayudamos."
+        : "Si ya pagaste, no vuelvas a pagar: cuando se acredite te avisamos por email. Si tuviste algún problema con el pago, respondé este email y te ayudamos.",
+    )}`;
+  return base("Falta el pago de tu compra", cuerpo);
+}
+
+/** Al día siguiente de vencer: los productos se liberaron y la compra se puede armar de nuevo. */
+export function compraVencidaHTML(params: { numero: string; nombre: string; lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>; enlace: string }): string {
+  const cuerpo = `
+    ${parrafo(`Hola ${escapar(params.nombre)}, venció el plazo para pagar tu compra <strong>${escapar(params.numero)}</strong> y liberamos los productos.`)}
+    ${listaDeProductos(params.lineas)}
+    ${parrafo("Si la seguís queriendo, la podés armar de nuevo desde acá, con el precio y el stock de este momento.")}
+    ${boton(params.enlace, "Armar la compra de nuevo")}
+    ${nota("Si ya pagaste, no vuelvas a pagar: respondé este email y lo revisamos. Si algo no te cerró o tuviste un problema, contanos por acá.")}`;
+  return base("Venció tu compra", cuerpo);
+}
+
+/** A quien marcó en el checkout que quería un recordatorio y no llegó a confirmar la compra. */
+export function carritoSinTerminarHTML(params: { nombre: string | null; lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>; enlace: string; enlaceParaOlvidar: string }): string {
+  const cuerpo = `
+    ${parrafo(`Hola${params.nombre ? ` ${escapar(params.nombre)}` : ""}, nos pediste que te recordáramos la compra que no llegaste a terminar.`)}
+    ${listaDeProductos(params.lineas)}
+    ${boton(params.enlace, "Retomar mi compra")}
+    ${nota("El precio y el stock son los del momento en que comprás. Si tenés alguna duda, respondé este email.")}
+    ${nota(`Es el único recordatorio de este carrito. Si no querés que lo guardemos, <a href="${escapar(params.enlaceParaOlvidar)}" style="color:#676B73;">borralo acá</a>.`)}`;
+  return base("Tu compra quedó sin terminar", cuerpo);
 }
 
 export function pagoAcreditadoHTML(params: { numero: string; nombre: string; total: number; demora: string | null; enlace: string }): string {

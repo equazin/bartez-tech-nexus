@@ -25,6 +25,7 @@ import { PROVINCIAS, cotizarEnvioADestino, formaDe, textoDeDemora, type OpcionDe
 import { MEDIOS_DE_PAGO, crearPedido, type MedioDePago, type MedioDisponible } from "@/lib/tienda/pedidos";
 import { crearPreferencia, listarMedios } from "@/lib/tienda/pagos";
 import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, esCobroEnLinea, precioConMedio, proveedorEnLinea, valorDeLaCuota } from "@/lib/tienda/precios";
+import { guardarRecordatorio, olvidarRecordatorio, recordatorioDisponible } from "@/lib/tienda/recordatorio";
 import { usarSeo } from "@/lib/tienda/seo";
 import { guardarToken } from "@/lib/tienda/tokenDeCompra";
 import { cn } from "@/lib/utils";
@@ -240,6 +241,41 @@ export default function Checkout() {
     };
   }, [lineas.length, cargando, claveDeEnvio, subtotalDelMedio, destinoCompleto, f.codigo_postal, f.localidad, f.provincia, recotizar]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // El recordatorio por si no termina la compra: se ofrece solo si está encendido en el panel, arranca sin marcar y
+  // recién al marcarlo se guardan el email y el carrito. Nunca frena la compra.
+  const [ofreceRecordatorio, setOfreceRecordatorio] = useState(false);
+  const [recordar, setRecordar] = useState(false);
+  useEffect(() => {
+    let cancelado = false;
+    recordatorioDisponible()
+      .then((disponible) => {
+        if (!cancelado) setOfreceRecordatorio(disponible);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+  const emailValido = EMAIL.test(f.email.trim());
+  const claveDeServicios = serviciosElegidos.map((s) => s.id).join(",");
+  useEffect(() => {
+    if (!recordar || !emailValido || enviando || cargando || lineas.length === 0) return;
+    const espera = window.setTimeout(() => {
+      guardarRecordatorio({
+        email: f.email.trim(),
+        nombre: f.nombre.trim() || undefined,
+        items: lineas.map(({ linea }) => ({ product_id: linea.productoId, quantity: linea.cantidad })),
+        servicios: serviciosElegidos.length > 0 ? serviciosElegidos.map((s) => s.id) : undefined,
+      }).catch(() => undefined);
+    }, 1_500);
+    return () => window.clearTimeout(espera);
+  }, [recordar, emailValido, enviando, cargando, lineas.length, claveDeEnvio, claveDeServicios, f.email, f.nombre]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function cambiarRecordar(marcado: boolean) {
+    setRecordar(marcado);
+    if (!marcado) olvidarRecordatorio().catch(() => undefined);
+  }
+
   const elegida = opciones?.find((o) => o.id === f.opcion_envio) ?? null;
   const conSucursal = elegida !== null && formaDe(elegida) === "sucursal";
   const faltaSucursal = conSucursal && !f.sucursal_id;
@@ -383,6 +419,15 @@ export default function Checkout() {
                 <Input value={f.documento} onChange={(e) => cambiar("documento", e.target.value)} inputMode="numeric" />
               </Campo>
             </div>
+            {ofreceRecordatorio && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={recordar} onChange={(e) => cambiarRecordar(e.target.checked)} className="mt-1" />
+                <span>
+                  Si no termino la compra, quiero un recordatorio por email
+                  <span className="block text-muted-foreground">Guardamos tu nombre, tu email y este carrito hasta 30 días. Lo podés borrar desde el mismo email.</span>
+                </span>
+              </label>
+            )}
           </section>
 
           <section className="space-y-4">

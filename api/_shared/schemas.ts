@@ -336,3 +336,15 @@ export const pedidoDeLaTiendaSchema = z.object({
 });
 
 export type PedidoDeLaTienda = z.infer<typeof pedidoDeLaTiendaSchema>;
+
+// ── Recordatorio de un carrito sin terminar (lo pide el comprador en el checkout) ──
+/** Lo genera el navegador del comprador: con él se retoma o se borra ese carrito. */
+export const tokenDeCarritoSchema = z.string().regex(/^[0-9a-f]{48}$/, "no es válido");
+
+export const carritoParaRecordarSchema = z.object({
+  token: tokenDeCarritoSchema,
+  email: z.string().trim().toLowerCase().email().max(320),
+  nombre: z.string().trim().max(120).optional(),
+  items: pedidoDeLaTiendaSchema.shape.items,
+  servicios: pedidoDeLaTiendaSchema.shape.servicios,
+});

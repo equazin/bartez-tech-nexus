@@ -21,6 +21,7 @@ const DolarTab = lazy(() => import("@/components/admin/DolarTab").then((m) => ({
 const EnviosTab = lazy(() => import("@/components/admin/EnviosTab").then((m) => ({ default: m.EnviosTab })));
 const PagosTab = lazy(() => import("@/components/admin/PagosTab").then((m) => ({ default: m.PagosTab })));
 const TransferenciaTab = lazy(() => import("@/components/admin/TransferenciaTab").then((m) => ({ default: m.TransferenciaTab })));
+const SinTerminarTab = lazy(() => import("@/components/admin/SinTerminarTab").then((m) => ({ default: m.SinTerminarTab })));
 const ArrepentimientosTab = lazy(() => import("@/components/admin/ArrepentimientosTab").then((m) => ({ default: m.ArrepentimientosTab })));
 const SeccionesInicioTab = lazy(() => import("@/components/admin/SeccionesInicioTab").then((m) => ({ default: m.SeccionesInicioTab })));
 const PortadaTab = lazy(() => import("@/components/admin/PortadaTab").then((m) => ({ default: m.PortadaTab })));
@@ -86,6 +87,9 @@ export interface AdminCommercialTabsProps {
   formatPrice: (n: number) => string;
   onNavigateTab: (tab: Tab) => void;
   onProductsRefresh: () => void;
+  isAdmin: boolean;
+  /** Abre una compra en Pedidos. */
+  onVerCompra: (idDeLaCompra: number) => void;
 }
 
 /**
@@ -107,6 +111,8 @@ export function AdminCommercialTabs({
   formatPrice,
   onNavigateTab,
   onProductsRefresh,
+  isAdmin,
+  onVerCompra,
 }: AdminCommercialTabsProps) {
   const dk = (d: string, l: string) => (isDark ? d : l);
   const clientRows = clients.map((client) => ({
@@ -183,6 +189,10 @@ export function AdminCommercialTabs({
 
       <KeepAliveTab active={activeTab === "pagos"} id="pagos">
         <PagosTab />
+      </KeepAliveTab>
+
+      <KeepAliveTab active={activeTab === "sin_terminar"} id="sin_terminar">
+        <SinTerminarTab isAdmin={isAdmin} onVerCompra={onVerCompra} />
       </KeepAliveTab>
 
       <KeepAliveTab active={activeTab === "transferencia"} id="transferencia">

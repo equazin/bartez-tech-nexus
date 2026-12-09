@@ -8,14 +8,16 @@ import { Cuotas } from "@/components/tienda/Precio";
 import { Bloque, EncabezadoDeSeccion } from "@/components/tienda/Seccion";
 import { ChipsDeDatos, EstadoDeStock, GrillaProductos } from "@/components/tienda/TarjetaProducto";
 import { FilaDeServicio } from "@/components/tienda/ArmadorPartes";
-import { alternarServicio, cambiarCantidad, quitarDelCarrito } from "@/lib/tienda/carrito";
+import { alternarServicio, cambiarCantidad, quitarDelCarrito, reponerEnElCarrito } from "@/lib/tienda/carrito";
 import { useCarritoDetallado } from "@/lib/tienda/carritoDetallado";
 import { imagenPrincipal, rutaDelProducto, type ProductoPublico } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
 import { cotizarEnvio, resumenDelEnvio, type CotizacionDeEnvio } from "@/lib/tienda/envios";
 import { datosClave } from "@/lib/tienda/ficha";
 import { MEDIO_CON_CUOTAS, nombreCortoDeMedio, precioConMedio } from "@/lib/tienda/precios";
+import { olvidarRecordatorio, retomarCarrito } from "@/lib/tienda/recordatorio";
 import { complementosDe } from "@/lib/tienda/sugerencias";
+import { tomarEnlaceDelCarrito } from "@/lib/tienda/tokenDeCompra";
 import { usarSeo } from "@/lib/tienda/seo";
 import { cn } from "@/lib/utils";
 
@@ -53,8 +55,39 @@ function Pasos() {
   );
 }
 
+/** Los enlaces del recordatorio por email: retomar el carrito guardado o borrarlo. Devuelve qué decirle a la persona. */
+function useEnlaceDelEmail(): string | null {
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    const enlace = tomarEnlaceDelCarrito();
+    if (!enlace) return;
+    if (enlace.accion === "olvidar") {
+      olvidarRecordatorio(enlace.token)
+        .then(() => setAviso("Borramos tu email y el carrito que teníamos guardado. No te vamos a mandar más recordatorios de esa compra."))
+        .catch(() => setAviso("No pudimos borrar el carrito guardado. Probá de nuevo desde el enlace del email."));
+      return;
+    }
+    retomarCarrito(enlace.token)
+      .then(({ productos, servicios, sin_stock }) => {
+        reponerEnElCarrito(productos.map((p) => ({ productoId: p.producto_id, slug: p.slug, cantidad: p.cantidad })), servicios);
+        if (sin_stock > 0) setAviso(sin_stock === 1 ? "Un producto de tu carrito ya no está disponible." : `${sin_stock} productos de tu carrito ya no están disponibles.`);
+      })
+      .catch(() => setAviso("Ese carrito ya no está guardado. Si lo armaste en otro dispositivo, buscá los productos de nuevo."));
+  }, []);
+  return aviso;
+}
+
+function AvisoDelEmail({ texto }: { texto: string | null }) {
+  return texto ? (
+    <p role="status" className="rounded-2xl border border-border bg-secondary p-4 text-sm">
+      {texto}
+    </p>
+  ) : null;
+}
+
 export default function Carrito() {
   usarSeo("Carrito");
+  const avisoDelEmail = useEnlaceDelEmail();
   const { lineas, unidades, subtotal, medios, subtotalPorMedio, pcCompleta, serviciosOfrecidos, serviciosElegidos, itemsDeEnvio, claveDeEnvio, cargando, problemas, listoParaComprar } =
     useCarritoDetallado();
   const [envio, setEnvio] = useState<CotizacionDeEnvio | null>(null);
@@ -106,6 +139,7 @@ export default function Carrito() {
       <Tienda>
         <div className="container mx-auto flex flex-col gap-6 px-4 py-10">
           <Pasos />
+          <AvisoDelEmail texto={avisoDelEmail} />
           <div className="flex flex-col items-center gap-3.5 rounded-2xl border border-border bg-card p-10 text-center">
             <h1 className="text-xl font-bold">Tu carrito está vacío</h1>
             <p className="text-[15px] text-muted-foreground">Mirá los destacados de la semana o buscá por modelo.</p>
@@ -141,6 +175,7 @@ export default function Carrito() {
     <Tienda>
       <div className="container mx-auto flex flex-col gap-7 px-4 pb-6 pt-6">
         <Pasos />
+        <AvisoDelEmail texto={avisoDelEmail} />
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
           <h1 className="font-display text-[36px] font-bold uppercase leading-none md:text-[40px]">Carrito</h1>
           <span className="text-[15px] text-muted-foreground">{unidades === 1 ? "1 producto" : `${unidades} productos`}</span>

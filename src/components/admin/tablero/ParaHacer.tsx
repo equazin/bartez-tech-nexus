@@ -1,11 +1,11 @@
-import { AlertTriangle, Banknote, FileText, FlaskConical, Package, PackageCheck, RotateCcw, Tag, Truck, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Banknote, FileText, FlaskConical, Package, PackageCheck, RotateCcw, ShoppingCart, Tag, Truck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tab } from "@/components/admin/layout/adminNavConfig";
 import type { ResumenDelTablero } from "@/lib/api/tablero";
 import { contar, pesos } from "@/lib/panel/formatos";
 import { haceCuanto } from "@/lib/panel/periodos";
-import { DIAS_PARA_REVISAR_LA_ENTREGA, type PedidosEnCurso } from "@/lib/panel/ventas";
+import { DIAS_PARA_RECUPERAR_UNA_COMPRA, DIAS_PARA_REVISAR_LA_ENTREGA, type PedidosEnCurso } from "@/lib/panel/ventas";
 import { Tarjeta, Vacio } from "./piezas";
 
 interface Pendiente {
@@ -36,7 +36,7 @@ function desdeCuando(inicio: string, fecha: string | null, ahora: Date): string 
 
 function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | null, ahora: Date): Pendiente[] {
   const pendientes: Pendiente[] = [];
-  const { esperandoTransferencia, pagados, enPreparacion, enCaminoSinAviso, sinFactura } = enCurso;
+  const { esperandoTransferencia, pagados, enPreparacion, enCaminoSinAviso, vencidasHacePoco, sinFactura } = enCurso;
 
   if (esperandoTransferencia.cantidad > 0) {
     pendientes.push({
@@ -86,6 +86,16 @@ function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | n
         .join(" "),
       destino: "orders",
       boton: "Ir a Pedidos",
+    });
+  }
+  if (vencidasHacePoco.cantidad > 0) {
+    pendientes.push({
+      clave: "vencidas",
+      icono: ShoppingCart,
+      titulo: contar(vencidasHacePoco.cantidad, "compra venció sin pagar", "compras vencieron sin pagar"),
+      detalle: `${pesos(vencidasHacePoco.total)} en los últimos ${DIAS_PARA_RECUPERAR_UNA_COMPRA} días. Desde ahí les mandás un recordatorio o les escribís por WhatsApp.`,
+      destino: "sin_terminar",
+      boton: "Ver",
     });
   }
   if (sinFactura.cantidad > 0) {

@@ -1,7 +1,17 @@
 import { waitUntil } from "@vercel/functions";
 
 import { createMailerTransport, getDefaultFromEmail, registroDelEnvio, sanitizeHeaderText } from "./mailer.js";
-import { pagoAcreditadoHTML, pedidoCanceladoHTML, pedidoEntregadoHTML, pedidoEnviadoHTML, pedidoReintegradoHTML, seguimientoCargadoHTML } from "./plantillas.js";
+import {
+  compraVencidaHTML,
+  faltaPagarHTML,
+  pagoAcreditadoHTML,
+  pedidoCanceladoHTML,
+  pedidoEntregadoHTML,
+  pedidoEnviadoHTML,
+  pedidoReintegradoHTML,
+  seguimientoCargadoHTML,
+  type LineaDelEmail,
+} from "./plantillas.js";
 import { getSupabaseAdmin } from "./supabaseServer.js";
 import { esCobroEnLinea, NOMBRE_DEL_PROVEEDOR, nombreDelMedio, proveedorDelMedio } from "./medios.js";
 
@@ -15,7 +25,12 @@ import { esCobroEnLinea, NOMBRE_DEL_PROVEEDOR, nombreDelMedio, proveedorDelMedio
  * (estadoDelMail). La anotación guarda `confirmado_en` cuando el servidor de correo aceptó el mail.
  */
 
-export type TipoDeAviso = "pago_acreditado" | "seguimiento" | "enviado" | "entregado" | "cancelado" | "reintegrado";
+export type TipoDeAviso = "pago_acreditado" | "seguimiento" | "enviado" | "entregado" | "cancelado" | "reintegrado" | "falta_pagar" | "vencida";
+
+/** Los recordatorios de una compra sin pagar, con el estado en que tiene que seguir la compra para que salgan. */
+export const ESTADO_DEL_RECORDATORIO = { falta_pagar: "pendiente_pago", vencida: "vencido" } as const;
+export type TipoDeRecordatorio = keyof typeof ESTADO_DEL_RECORDATORIO;
+export const esRecordatorio = (tipo: string): tipo is TipoDeRecordatorio => Object.prototype.hasOwnProperty.call(ESTADO_DEL_RECORDATORIO, tipo);
 
 /** Lo que pasó con un aviso. El panel lo muestra cuando el aviso se pidió a mano. */
 export type ResultadoDelAviso = { enviado: true } | { enviado: false; motivo: string };
@@ -29,6 +44,12 @@ export interface ExtraDelAviso {
   monto?: number;
   /** Pedido a mano desde el panel: sale aunque ya se haya mandado. */
   reenviar?: boolean;
+  /**
+   * Se intenta una sola vez: si falla, la anotación queda (sin confirmar) y no se vuelve a mandar solo. Para los
+   * recordatorios automáticos, que se revisan cada 15 minutos: un servidor de correo que acepta el mail pero tarda en
+   * contestar haría que el comprador lo reciba muchas veces.
+   */
+  unSoloIntento?: boolean;
 }
 
 /** Lo máximo que puede tardar un mail en salir antes de darlo por perdido: los topes del servidor de correo suman menos. */
@@ -53,7 +74,12 @@ interface PedidoParaAvisar {
   envio_detalle: { opcion?: string; sucursal?: string | null } | null;
   payment_method: string | null;
   shipping_address: string | null;
+  created_at: string;
+  products: Array<{ name?: string; quantity?: number; precio_final?: number }> | null;
 }
+
+const lineasDe = (pedido: PedidoParaAvisar): LineaDelEmail[] =>
+  (Array.isArray(pedido.products) ? pedido.products : []).map((l) => ({ nombre: l.name ?? "Producto", cantidad: Number(l.quantity ?? 1), precioFinal: Number(l.precio_final ?? 0) }));
 
 const ASUNTOS: Record<TipoDeAviso, string> = {
   pago_acreditado: "Pago acreditado de tu compra {numero}",
@@ -62,6 +88,8 @@ const ASUNTOS: Record<TipoDeAviso, string> = {
   entregado: "Entregamos tu compra {numero}",
   cancelado: "Tu compra {numero} quedó cancelada",
   reintegrado: "Reintegro de tu compra {numero}",
+  falta_pagar: "Falta el pago de tu compra {numero}",
+  vencida: "Venció el plazo para pagar tu compra {numero}",
 };
 
 export function sitioPublico(): string {
@@ -116,7 +144,7 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
     const supabase = getSupabaseAdmin();
     const { data } = await supabase
       .from("orders")
-      .select("id, order_number, status, origen, total, comprador_email, comprador_nombre, token_acceso, tracking_number, shipping_provider, envio_demora_dias_min, envio_demora_dias_max, pagado_en, shipping_transport, envio_seguimiento_url, envio_detalle, payment_method, shipping_address")
+      .select("id, order_number, status, origen, total, comprador_email, comprador_nombre, token_acceso, tracking_number, shipping_provider, envio_demora_dias_min, envio_demora_dias_max, pagado_en, shipping_transport, envio_seguimiento_url, envio_detalle, payment_method, shipping_address, created_at, products")
       .eq("id", orderId)
       .maybeSingle();
     const pedido = data as PedidoParaAvisar | null;
@@ -124,6 +152,9 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
     if (!pedido.comprador_email) return { enviado: false, motivo: "La compra no tiene el email del comprador." };
     const seguimiento = pedido.tracking_number?.trim() ?? "";
     if (tipo === "seguimiento" && !seguimiento) return { enviado: false, motivo: "Falta el número de seguimiento." };
+
+    // Entre que se decidió mandarlo y ahora la compra pudo pagarse o vencer: ese recordatorio ya no corresponde.
+    if (esRecordatorio(tipo) && pedido.status !== ESTADO_DEL_RECORDATORIO[tipo]) return { enviado: false, motivo: "La compra cambió de estado: actualizá la pantalla." };
 
     // Reenvío pedido desde el panel: se saca la anotación anterior para que el mismo aviso pueda salir otra vez.
     if (extra.reenviar) await supabase.from("avisos_al_comprador").delete().eq("order_id", pedido.id).eq("tipo", tipo);
@@ -222,6 +253,22 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
           enlace,
         });
         break;
+      case "falta_pagar": {
+        const { data: venceEn } = await supabase.rpc("tienda_vence_en", { p_medio: pedido.payment_method, p_creado_en: pedido.created_at });
+        html = faltaPagarHTML({
+          numero: pedido.order_number,
+          nombre,
+          total: Number(pedido.total),
+          medioPago: pedido.payment_method,
+          venceEn: typeof venceEn === "string" ? new Date(venceEn) : null,
+          lineas: lineasDe(pedido),
+          enlace,
+        });
+        break;
+      }
+      case "vencida":
+        html = compraVencidaHTML({ numero: pedido.order_number, nombre, lineas: lineasDe(pedido), enlace });
+        break;
     }
     try {
       const transporte = createMailerTransport();
@@ -234,7 +281,7 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
       console.info("[avisos]", tipo, pedido.order_number, registroDelEnvio(enviado));
     } catch (e: unknown) {
       // No salió: se borra la anotación para que el mismo aviso se pueda volver a mandar.
-      await supabase.from("avisos_al_comprador").delete().eq("order_id", pedido.id).eq("tipo", tipo);
+      if (!extra.unSoloIntento) await supabase.from("avisos_al_comprador").delete().eq("order_id", pedido.id).eq("tipo", tipo);
       throw e;
     }
     // El servidor de correo lo aceptó: el panel, que no esperó, lo lee de acá.

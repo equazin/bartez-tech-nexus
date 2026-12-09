@@ -202,6 +202,9 @@ export interface EnCaminoSinAviso extends GrupoDePedidos {
   transportes: string[];
 }
 
+/** Cuántos días se muestra en el tablero una compra que venció sin pagar: después ya no conviene escribirle. */
+export const DIAS_PARA_RECUPERAR_UNA_COMPRA = 3;
+
 export interface PedidosEnCurso {
   esperandoTransferencia: GrupoDePedidos;
   esperandoMercadoPago: GrupoDePedidos;
@@ -213,6 +216,8 @@ export interface PedidosEnCurso {
    * no da su API sin un mínimo de envíos por mes), así que hay que mirar el seguimiento y marcarlas entregadas a mano.
    */
   enCaminoSinAviso: EnCaminoSinAviso;
+  /** Hechas en los últimos DIAS_PARA_RECUPERAR_UNA_COMPRA días y vencidas sin pagar. */
+  vencidasHacePoco: GrupoDePedidos;
   sinFactura: GrupoDePedidos;
 }
 
@@ -226,6 +231,8 @@ export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date
     const despacho = p.enviado_en ? new Date(p.enviado_en).getTime() : Number.NaN;
     return Number.isFinite(despacho) && despacho <= limite;
   });
+  const desdeCuandoRecuperar = ahora.getTime() - DIAS_PARA_RECUPERAR_UNA_COMPRA * 24 * 60 * 60 * 1000;
+  const vencidas = pedidos.filter((p) => p.status === "vencido" && new Date(p.created_at).getTime() >= desdeCuandoRecuperar);
   // Las que no tienen transporte cargado (por ejemplo, lo que despacha directo un mayorista) no suman un nombre.
   const transportes = [
     ...new Set(sinAviso.map((p) => NOMBRE_DEL_TRANSPORTE[(p.shipping_provider ?? "").trim().toLowerCase()]).filter((n): n is string => Boolean(n))),
@@ -237,6 +244,7 @@ export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date
     enPreparacion: agrupar(pedidos.filter((p) => p.status === "preparando"), (p) => p.preparando_en ?? p.pagado_en),
     enCamino: agrupar(enviados, (p) => p.enviado_en),
     enCaminoSinAviso: { ...agrupar(sinAviso, (p) => p.enviado_en), transportes },
+    vencidasHacePoco: agrupar(vencidas, (p) => p.created_at),
     sinFactura: agrupar(pedidos.filter((p) => estaPagado(p.status) && !p.factura_path), (p) => p.pagado_en ?? p.created_at),
   };
 }

@@ -413,8 +413,17 @@ async function crearPedido(
   if (errorDetalle) console.error("[checkout] No se pudo guardar el detalle del envío:", errorDetalle.message);
 
   // El mail no se espera acá: quien llama lo deja corriendo después de responder. avisarAlComprador nunca tira.
-  const aviso = avisarAlComprador(pedido, resultado, { lineasDelEmail, subtotal, envio: costoEnvio, descuento, total });
+  const aviso = Promise.all([
+    avisarAlComprador(pedido, resultado, { lineasDelEmail, subtotal, envio: costoEnvio, descuento, total }),
+    olvidarCarritoDe(supabase, pedido.comprador.email),
+  ]).then(() => undefined);
   return { resultado, aviso };
+}
+
+/** Terminó la compra: el carrito que había pedido recordar ya no se guarda. Nunca tira. */
+async function olvidarCarritoDe(supabase: ReturnType<typeof getSupabaseAdmin>, email: string): Promise<void> {
+  const { error } = await supabase.from("carritos_para_recordar").delete().eq("email", email.trim().toLowerCase());
+  if (error) console.error("[checkout] No se pudo borrar el carrito para recordar:", error.message);
 }
 
 interface FilaDeProveedor {

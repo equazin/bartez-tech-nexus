@@ -410,7 +410,7 @@ const Admin = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>(() => TAB_TO_MODULE[getInitialAdminTab()] ?? "top");
   const [crmSelectedClientId, setCrmSelectedClientId] = useState<string | null>(null);
 
-  /** Desde Compradores: abre la compra en Pedidos. Si la lista de pedidos todavía no la trae, queda en Pedidos. */
+  /** Desde Compradores y Sin terminar: abre la compra en Pedidos. Si la lista de pedidos todavía no la trae, queda en Pedidos. */
   function verCompraEnPedidos(idDeLaCompra: number) {
     const compra = orders.find((o) => String(o.id) === String(idDeLaCompra));
     if (compra) setSelectedOrder(compra);
@@ -3210,6 +3210,8 @@ async function handleCreateSeller() {
           formatPrice={formatPrice}
           onNavigateTab={navigateTab}
           onProductsRefresh={fetchProducts}
+          isAdmin={Boolean(isAdmin)}
+          onVerCompra={verCompraEnPedidos}
         />
       </ErrorBoundary>
 

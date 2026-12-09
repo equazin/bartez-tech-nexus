@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tienda } from "@/components/tienda/Tienda";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { ExtrasDeLaCompra } from "@/components/tienda/ExtrasDeLaCompra";
 import { ResumenDeCompra } from "@/components/tienda/ResumenDeCompra";
+import { reponerEnElCarrito } from "@/lib/tienda/carrito";
 import { formatearPesos } from "@/lib/tienda/dinero";
 import { crearPreferencia, datosDeTransferencia, type DatosDeTransferencia } from "@/lib/tienda/pagos";
 import { obtenerPedido, type PedidoPublico } from "@/lib/tienda/pedidos";
@@ -124,6 +125,27 @@ function PagarPorTransferencia({ pedido, token }: { pedido: PedidoPublico; token
   );
 }
 
+/** Una compra que venció o se canceló sin pagar: vuelve a poner sus productos en el carrito, con los precios de hoy. */
+function ArmarDeNuevo({ pedido }: { pedido: PedidoPublico }) {
+  const navegar = useNavigate();
+  const lineas = pedido.items.flatMap((i) => (i.producto_id && i.slug ? [{ productoId: i.producto_id, slug: i.slug, cantidad: i.cantidad }] : []));
+  if (lineas.length === 0) return null;
+  return (
+    <div className="mt-4 space-y-2">
+      <Button
+        size="lg"
+        onClick={() => {
+          reponerEnElCarrito(lineas);
+          navegar("/carrito");
+        }}
+      >
+        Armar la compra de nuevo
+      </Button>
+      <p>Los productos vuelven a tu carrito con el precio y el stock de este momento.</p>
+    </div>
+  );
+}
+
 export default function Compra() {
   const { id = "" } = useParams<{ id: string }>();
   const [parametros] = useSearchParams();
@@ -228,6 +250,7 @@ export default function Compra() {
             {esCobroEnLinea(pedido.medio_pago)
               ? "Venció el plazo para pagar y liberamos el stock. Si lo seguís queriendo, hacé la compra de nuevo. Si ya pagaste, no vuelvas a pagar: respondé el email de la compra y lo revisamos."
               : "Venció el plazo para pagar y liberamos el stock. Si ya transferiste, respondé el email de la compra con el comprobante y lo revisamos."}
+            <ArmarDeNuevo pedido={pedido} />
           </div>
         )}
         {/* Reintegrada: la compra no llegó a salir, se canceló y la plata ya volvió (por ejemplo, el proveedor se quedó sin stock). */}
@@ -243,6 +266,7 @@ export default function Compra() {
             {pedido.pagado_en
               ? "Esta compra quedó cancelada. Como ya estaba paga, te devolvemos el dinero por el mismo medio con el que pagaste. Te avisamos cuando esté hecho."
               : "Esta compra quedó cancelada. Si la seguís queriendo, hacé la compra de nuevo. Si ya habías pagado, respondé el email de la compra y lo revisamos."}
+            {!pedido.pagado_en && <ArmarDeNuevo pedido={pedido} />}
           </div>
         )}
         <ExtrasDeLaCompra pedido={pedido} token={token} />

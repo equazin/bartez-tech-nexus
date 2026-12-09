@@ -65,6 +65,17 @@ export function agregarAlCarrito(productoId: number, slug: string, cantidad = 1)
   return guardar({ ...actual, lineas, actualizadoEn: ahora() });
 }
 
+/** Vuelve a poner productos de una compra o un carrito anterior. Lo que ya está en el carrito no se suma dos veces. */
+export function reponerEnElCarrito(lineas: LineaDelCarrito[], servicios: string[] = []): Carrito {
+  const actual = leer();
+  const presentes = new Set(actual.lineas.map((l) => l.productoId));
+  return guardar({
+    lineas: [...actual.lineas, ...lineas.filter((l) => !presentes.has(l.productoId))],
+    servicios: [...new Set([...actual.servicios, ...servicios])].slice(0, 10),
+    actualizadoEn: ahora(),
+  });
+}
+
 export function cambiarCantidad(productoId: number, cantidad: number): Carrito {
   const actual = leer();
   const lineas =

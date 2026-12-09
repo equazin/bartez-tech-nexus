@@ -80,6 +80,8 @@ export const NOMBRE_DEL_MAIL: Record<string, string> = {
   entregado: "Compra entregada",
   cancelado: "Compra cancelada",
   reintegrado: "Reintegro",
+  falta_pagar: "Falta el pago",
+  vencida: "Venció la compra",
 };
 
 export const ubicacionDe = (envio: UltimoEnvio | null): string => [envio?.localidad, envio?.provincia].filter(Boolean).join(", ");

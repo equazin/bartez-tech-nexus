@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Package, Download, Tag, Image, Flame, Truck, DollarSign,
   ClipboardList, Layers, CheckCircle2, MessageSquare, Users, UserPlus,
   CreditCard, Bell, FileText, BarChart2, Building2, Bookmark, Wifi,
-  ShieldCheck, ShieldAlert, History, ShoppingBag, RotateCcw, Handshake, LifeBuoy,
+  ShieldCheck, ShieldAlert, History, ShoppingBag, ShoppingCart, RotateCcw, Handshake, LifeBuoy,
   Ticket, Globe, Activity, Megaphone, PackagePlus, Cpu, Monitor, Wrench, type LucideIcon,
 } from "lucide-react";
 
@@ -11,7 +11,7 @@ import {
 export type Tab =
   | "dashboard"
   | "products" | "imports" | "categories" | "images" | "opportunities" | "pos" | "bundles"
-  | "orders" | "kanban" | "approvals" | "quotes_admin" | "registration_requests" | "exception_inbox"
+  | "orders" | "kanban" | "sin_terminar" | "approvals" | "quotes_admin" | "registration_requests" | "exception_inbox"
   | "seller_mode" | "seller_management" | "seller_portfolio" | "seller_targets" | "seller_activity"
   | "clients" | "users_permissions" | "credit" | "business_alerts" | "documents" | "support"
   | "invoices" | "reports"
@@ -79,6 +79,7 @@ const NAV_MODULES_COMPLETOS: NavModule[] = [
       { id: "orders",       label: "Pedidos",      icon: ClipboardList, manageOrders: true },
       { id: "kanban",       label: "Kanban",       icon: Layers,        manageOrders: true },
       { id: "pagos",        label: "Pagos",        icon: CreditCard,    manageOrders: true },
+      { id: "sin_terminar", label: "Sin terminar", icon: ShoppingCart,  manageOrders: true },
       { id: "approvals",    label: "Aprobaciones", icon: CheckCircle2,  manageOrders: true },
     ],
   },
