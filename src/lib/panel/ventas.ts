@@ -22,7 +22,7 @@ export interface PedidoDelTablero {
   pagado_en?: string | null;
   preparando_en?: string | null;
   enviado_en?: string | null;
-  /** El transporte cargado a mano en el panel (andreani, oca, otro, propio) o zipnova. */
+  /** El transporte cargado a mano en el panel (andreani, oca, entregar, otro, propio) o zipnova. */
   shipping_provider?: string | null;
   /** Con envío de Zipnova, el aviso de Zipnova la pasa sola a entregada. */
   zipnova_envio_id?: number | null;
@@ -196,7 +196,7 @@ function agrupar(pedidos: readonly PedidoDelTablero[], fecha: (p: PedidoDelTable
 /** Días desde el despacho a partir de los cuales una compra sin aviso de entrega se recuerda en "Para hacer". */
 export const DIAS_PARA_REVISAR_LA_ENTREGA = 3;
 
-const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA", otro: "otro transporte", propio: "logística propia" };
+const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA", entregar: "Entregar", otro: "otro transporte", propio: "logística propia" };
 
 export interface EnCaminoSinAviso extends GrupoDePedidos {
   /** Los transportes cargados en esas compras, para decirlo en el recordatorio ("Andreani", "OCA"). */

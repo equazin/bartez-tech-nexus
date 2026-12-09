@@ -27,7 +27,7 @@ export interface PortalOrder {
   shipping_address?: string;
   shipping_transport?: string;
   shipping_cost?: number;
-  shipping_provider?: 'andreani' | 'oca' | 'propio' | 'otro';
+  shipping_provider?: 'andreani' | 'oca' | 'entregar' | 'propio' | 'otro' | 'zipnova';
   tracking_number?: string;
   notes?: string;
   payment_proofs?: unknown[];

@@ -110,7 +110,7 @@ function textoDeDemora(min: number | null, max: number | null): string | null {
 }
 
 /** Los transportes que se cargan a mano en el panel (orders.shipping_provider) que tienen un nombre para mostrar. */
-const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA" };
+const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA", entregar: "Entregar" };
 
 /**
  * El transporte que ve el comprador. Con Zipnova (o sin nada cargado), el nombre está en shipping_transport,

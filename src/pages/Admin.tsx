@@ -2770,6 +2770,7 @@ async function handleCreateSeller() {
                         <option value="">Seleccionar...</option>
                         <option value="andreani">Andreani</option>
                         <option value="oca">OCA</option>
+                        <option value="entregar">Entregar</option>
                         <option value="otro">Otro transporte</option>
                         <option value="propio">Logística propia</option>
                       </select>
