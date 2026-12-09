@@ -58,6 +58,32 @@ export function numeroDeAndreani(texto: string | null | undefined): string | nul
 
 export const enlaceDeAndreani = (numero: string): string => `${ENLACE_PUBLICO}${encodeURIComponent(numero)}`;
 
+export const ENLACE_DE_ENTREGAR = "https://app.entregarweb.com/tracking/";
+
+/**
+ * El código de Entregar de lo que se cargó como seguimiento: el código solo (por ejemplo E001406393, con o sin
+ * espacios o guiones) o el link de su página de seguimiento (https://app.entregarweb.com/tracking/<codigo>).
+ * Devuelve null si no parece un código.
+ */
+export function numeroDeEntregar(texto: string | null | undefined): string | null {
+  const limpio = (texto ?? "").trim();
+  if (!limpio || limpio.length > 200) return null;
+  const enLink = /entregarweb\.com\/[^\s]*?tracking\/([A-Za-z0-9]+)/i.exec(limpio);
+  const candidato = enLink ? enLink[1] : limpio.replace(/[\s-]/g, "");
+  return /^[A-Za-z]{0,3}\d{4,20}$/.test(candidato) ? candidato.toUpperCase() : null;
+}
+
+export const enlaceDeEntregar = (numero: string): string => `${ENLACE_DE_ENTREGAR}${encodeURIComponent(numero)}`;
+
+/** Los transportes cargados a mano que tienen página de seguimiento: cómo se lee el número y cómo se arma el link. */
+const SEGUIMIENTO_CON_LINK: Record<string, { numero: (texto: string | null | undefined) => string | null; enlace: (numero: string) => string }> = {
+  andreani: { numero: numeroDeAndreani, enlace: enlaceDeAndreani },
+  entregar: { numero: numeroDeEntregar, enlace: enlaceDeEntregar },
+};
+
+const numeroSegun = (proveedor: string, texto: string | null | undefined): string | null =>
+  SEGUIMIENTO_CON_LINK[proveedor]?.numero(texto) ?? null;
+
 const NOMBRE_DEL_TRANSPORTE: Record<string, string> = { andreani: "Andreani", oca: "OCA", entregar: "Entregar" };
 
 const SEGUIMIENTO_EN_BLANCO = {
@@ -75,10 +101,11 @@ interface EnvioGuardado {
 
 /**
  * Lo que se suma a un cambio del panel cuando se carga a mano el transporte o el seguimiento de una compra de la tienda:
- * - Andreani: el seguimiento queda como número (si se pegó el link, se saca de ahí), el link va a envio_seguimiento_url
- *   (el botón "Seguir el envío" de los mails y de la página de la compra) y el transporte se llama Andreani.
- * - OCA y Entregar: el transporte se llama así, sin link. Otro y logística propia: sin link; el transporte cotizado queda como estaba, salvo
- *   que antes se haya cargado Andreani, OCA o Entregar (ese nombre se borra).
+ * - Andreani y Entregar: el seguimiento queda como número (si se pegó el link, se saca de ahí), el link va a
+ *   envio_seguimiento_url (el botón "Seguir el envío" de los mails y de la página de la compra) y el transporte se
+ *   llama Andreani o Entregar.
+ * - OCA: el transporte se llama OCA, sin link. Otro y logística propia: sin link; el transporte cotizado queda como
+ *   estaba, salvo que antes se haya cargado Andreani, OCA o Entregar (ese nombre se borra).
  * - Si cambió el transporte o el número, se borra lo último que se supo del envío: lo vuelve a llenar la consulta.
  * Sin transporte ni seguimiento en el cambio, no suma nada.
  */
@@ -88,9 +115,9 @@ export function datosDelEnvioCargadoAMano(cambios: EnvioGuardado, guardado: Envi
   if (!["andreani", "oca", "entregar", "otro", "propio"].includes(proveedor)) return {};
 
   const seguimiento = cambios.tracking_number !== undefined ? cambios.tracking_number : guardado.tracking_number;
-  const numero = proveedor === "andreani" ? numeroDeAndreani(seguimiento) : null;
+  const numero = numeroSegun(proveedor, seguimiento);
   const proveedorGuardado = (guardado.shipping_provider ?? "").trim().toLowerCase();
-  const numeroGuardado = proveedorGuardado === "andreani" ? numeroDeAndreani(guardado.tracking_number) : null;
+  const numeroGuardado = numeroSegun(proveedorGuardado, guardado.tracking_number);
   const cambioElEnvio = proveedorGuardado !== proveedor || numero !== numeroGuardado;
   // De Andreani, OCA o Entregar a otro o logística propia: el nombre que se puso ya no corresponde.
   const transporte = NOMBRE_DEL_TRANSPORTE[proveedor] ?? (NOMBRE_DEL_TRANSPORTE[proveedorGuardado] ? null : undefined);
@@ -98,7 +125,7 @@ export function datosDelEnvioCargadoAMano(cambios: EnvioGuardado, guardado: Envi
   return {
     ...(transporte !== undefined ? { shipping_transport: transporte } : {}),
     ...(numero ? { tracking_number: numero } : {}),
-    envio_seguimiento_url: numero ? enlaceDeAndreani(numero) : null,
+    envio_seguimiento_url: numero ? SEGUIMIENTO_CON_LINK[proveedor].enlace(numero) : null,
     ...(cambioElEnvio ? SEGUIMIENTO_EN_BLANCO : {}),
   };
 }
