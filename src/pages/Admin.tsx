@@ -37,6 +37,7 @@ import { CreateOrderModal } from "@/components/admin/CreateOrderModal";
 import { NotificationBell } from "@/components/admin/NotificationBell";
 import { PedidoDeLaTienda, type PedidoDeLaTiendaFila } from "@/components/admin/PedidoDeLaTienda";
 import { SeguimientoAndreani } from "@/components/admin/SeguimientoAndreani";
+import { SeguimientoEntregar } from "@/components/admin/SeguimientoEntregar";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import { logActivity } from "@/lib/api/activityLog";
 import { whatsappNotifications } from "@/lib/api/whatsappNotifications";
@@ -2795,6 +2796,9 @@ async function handleCreateSeller() {
                     onConsultando={setConsultandoAndreani}
                     onActualizado={mezclarEnLaCompra}
                   />
+
+                  {/* Compras de la tienda con Entregar y código guardados: el link a su seguimiento. */}
+                  <SeguimientoEntregar pedido={selectedOrder} />
 
                   <div className="flex items-center gap-2 mb-4 px-1">
                     <input 

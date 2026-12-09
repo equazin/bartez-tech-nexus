@@ -83,7 +83,7 @@ function movimientosDe(valor: unknown): Movimiento[] {
 }
 
 /** Solo enlaces https: el valor sale de la base, pero va a un href. */
-function enlaceSeguro(url: string | null | undefined): string | null {
+export function enlaceSeguro(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
     const direccion = new URL(url);
