@@ -1,7 +1,7 @@
 /**
  * El recordatorio del carrito sin terminar. Es optativo: se ofrece en el checkout solo si está encendido en el panel
- * (Ventas › Sin terminar) y guarda el email y el carrito solo si la persona lo marca. El token lo genera este
- * navegador: con él se retoma o se borra ese carrito.
+ * (Ventas › Sin terminar) y guarda el email y el carrito solo si la persona lo marca. El token de este navegador sirve
+ * para borrarlo; los enlaces del email llevan otro, que genera la base.
  */
 
 const CLAVE_DEL_TOKEN = "teqo:recordatorio";
@@ -54,10 +54,10 @@ export async function guardarRecordatorio(carrito: CarritoParaRecordar): Promise
   await pedir("guardar", { method: "POST", body: JSON.stringify({ ...carrito, token }) });
 }
 
-/** Borra el carrito guardado: el de este navegador, o el del enlace del email. */
-export async function olvidarRecordatorio(token: string | null = tokenDelNavegador(false)): Promise<void> {
-  if (!token) return;
-  await pedir("olvidar", { method: "POST", body: JSON.stringify({ token }) });
+/** Borra el carrito guardado (el de este navegador, o el del enlace del email) y dice si había alguno. */
+export async function olvidarRecordatorio(token: string | null = tokenDelNavegador(false)): Promise<boolean> {
+  if (!token) return false;
+  return (await pedir<{ habia: boolean }>("olvidar", { method: "POST", body: JSON.stringify({ token }) })).habia;
 }
 
 export function retomarCarrito(token: string): Promise<CarritoRetomado> {

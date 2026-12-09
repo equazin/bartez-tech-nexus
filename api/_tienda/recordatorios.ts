@@ -12,13 +12,14 @@ import { getSupabaseAdmin, getSupabaseClient } from "../_shared/supabaseServer.j
  * Recordatorios de lo que quedó sin terminar (/api/tienda?modulo=recordatorios&recurso=...):
  *   POST correr             la base (recordatorios_correr, cada 15 minutos): manda lo que corresponde en ese momento.
  *                           Se identifica con una clave que sirve una sola vez (x-teqo-llamada)
- *   POST mandar {order_id}  panel: manda a mano el recordatorio de una compra sin pagar, según su estado
+ *   POST mandar {order_id, reenviar}  panel: manda a mano el recordatorio de una compra sin pagar, según su estado.
+ *                           Con reenviar sale aunque ya se haya mandado
  *   GET  disponible         público: si el checkout puede ofrecer el recordatorio del carrito
  *   POST guardar            público: guarda el carrito de quien marcó que quiere el recordatorio
  *   GET  carrito&token      público: los productos de ese carrito, para retomarlo
  *   POST olvidar {token}    público: borra ese carrito
  *
- * Qué corresponde mandar y cuándo lo decide la base (recordatorios_pendientes, migración 155). Cada recordatorio sale
+ * Qué corresponde mandar y cuándo lo decide la base (recordatorios_pendientes, migración 156). Cada recordatorio sale
  * una sola vez: se anota antes de mandarlo y, si falla, no se reintenta solo.
  */
 
@@ -88,11 +89,12 @@ async function recordarCarrito(id: string): Promise<boolean> {
   try {
     const carrito = await leerCarrito("id", id);
     if (!carrito) return false;
-    // Se anota antes de mandar: aunque el correo falle, el mismo carrito no se recuerda dos veces.
-    const { error } = await getSupabaseAdmin().from("carritos_para_recordar").update({ recordado_en: new Date().toISOString() }).eq("id", id);
-    if (error) throw new Error(error.message);
     const productos = await productosDisponibles(carrito);
     if (productos.length === 0) return false;
+    // Se anota antes de mandar: aunque el correo falle, no se le escribe dos veces a la misma persona en 7 días.
+    const { data: anotado, error } = await getSupabaseAdmin().rpc("carrito_anotar_recordatorio", { p_id: id });
+    if (error) throw new Error(error.message);
+    if (anotado !== true) return false;
     const base = sitioPublico();
     const enviado = await createMailerTransport().sendMail({
       from: `"Teqo" <${getDefaultFromEmail()}>`,
@@ -142,15 +144,16 @@ async function mandar(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
   const rol = await getRoleFromRequest(req, getSupabaseClient(req));
   if (rol !== "admin" && rol !== "vendedor" && rol !== "sales") return fail(res, "Solo para el panel", 403);
-  const orderId = Number((req.body as { order_id?: unknown } | undefined)?.order_id);
+  const cuerpo = (req.body ?? {}) as { order_id?: unknown; reenviar?: unknown };
+  const orderId = Number(cuerpo.order_id);
   if (!Number.isInteger(orderId) || orderId <= 0) return fail(res, "Falta la compra.");
   const { data, error } = await getSupabaseAdmin().from("orders").select("status").eq("id", orderId).eq("origen", "tienda").maybeSingle();
   if (error) throw new Error(error.message);
   const estado = (data as { status: string } | null)?.status;
   const tipo = (Object.keys(ESTADO_DEL_RECORDATORIO) as TipoDeRecordatorio[]).find((t) => ESTADO_DEL_RECORDATORIO[t] === estado);
   if (!tipo) return fail(res, "Esa compra ya no está sin pagar: actualizá la pantalla.", 409);
-  const resultado = await avisarAlComprador(orderId, tipo, { reenviar: true });
-  return resultado.enviado === true ? ok(res, { tipo }) : fail(res, resultado.motivo, 502);
+  const resultado = await avisarAlComprador(orderId, tipo, { reenviar: cuerpo.reenviar === true });
+  return resultado.enviado === true ? ok(res, { tipo }) : fail(res, resultado.motivo, 409);
 }
 
 async function disponible(req: VercelRequest, res: VercelResponse) {
@@ -168,11 +171,11 @@ async function guardar(req: VercelRequest, res: VercelResponse) {
   const { token, email, nombre, items, servicios } = parseado.data;
   const supabase = getSupabaseAdmin();
   // Un carrito por email y uno por navegador: si la persona corrige el email, el anterior no queda guardado.
-  const { error: errorAlBorrar } = await supabase.from("carritos_para_recordar").delete().eq("token", token).neq("email", email);
+  const { error: errorAlBorrar } = await supabase.from("carritos_para_recordar").delete().eq("token_navegador", token).neq("email", email);
   if (errorAlBorrar) throw new Error(errorAlBorrar.message);
   const { error } = await supabase
     .from("carritos_para_recordar")
-    .upsert({ token, email, nombre: nombre || null, items, servicios: servicios ?? [], actualizado_en: new Date().toISOString() }, { onConflict: "email" });
+    .upsert({ token_navegador: token, email, nombre: nombre || null, items, servicios: servicios ?? [], actualizado_en: new Date().toISOString() }, { onConflict: "email" });
   if (error) throw new Error(error.message);
   return ok(res, { guardado: true });
 }
@@ -191,9 +194,9 @@ async function olvidar(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
   const token = tokenDeCarritoSchema.safeParse((req.body as { token?: unknown } | undefined)?.token);
   if (!token.success) return fail(res, "El enlace no es válido.");
-  const { error } = await getSupabaseAdmin().from("carritos_para_recordar").delete().eq("token", token.data);
+  const { data, error } = await getSupabaseAdmin().rpc("carrito_olvidar", { p_token: token.data });
   if (error) throw new Error(error.message);
-  return ok(res, { olvidado: true });
+  return ok(res, { habia: data === true });
 }
 
 const RECURSOS: Record<string, (req: VercelRequest, res: VercelResponse) => Promise<unknown>> = { correr, mandar, disponible, guardar, carrito, olvidar };

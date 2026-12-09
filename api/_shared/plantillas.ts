@@ -13,6 +13,19 @@ function escapar(texto: string): string {
   return texto.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
+/** Hasta seis palabras de letras, con punto o coma al final de cada una («Ma. Elena», «Pérez, Juan»). */
+const PARECE_UN_NOMBRE = /^\p{L}[\p{L}\p{M}'’-]*[.,]?(?: \p{L}[\p{L}\p{M}'’-]*[.,]?){0,5}$/u;
+const LARGO_DEL_NOMBRE = 60;
+
+/**
+ * El nombre lo escribe quien compra y el email no se verifica: sin este control, cualquiera podría poner un mensaje o
+ * una dirección web en el nombre y hacer que Teqo se lo mande a otra persona. Si no parece un nombre, saluda sin él.
+ */
+function saludo(nombre: string | null): string {
+  const limpio = (nombre ?? "").trim().replace(/\s+/g, " ");
+  return limpio.length <= LARGO_DEL_NOMBRE && PARECE_UN_NOMBRE.test(limpio) ? `Hola ${escapar(limpio)}` : "Hola";
+}
+
 function boton(enlace: string, texto: string): string {
   return `<p style="margin:24px 0 0;">
       <a href="${escapar(enlace)}" style="display:inline-block;background:#E80B2A;color:#FFFFFF;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:12px;">${escapar(texto)}</a>
@@ -62,7 +75,7 @@ function tablaDeLineas(lineas: LineaDelEmail[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;">${filas}</table>`;
 }
 
-/** Los productos sin precio: para una compra vencida o un carrito, donde vale el precio del momento. */
+/** Los productos sin precio: en los recordatorios va solo el total (que incluye envío y descuento) o ninguno. */
 function listaDeProductos(lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>): string {
   if (lineas.length === 0) return "";
   const filas = lineas
@@ -89,7 +102,7 @@ export function compraRecibidaHTML(params: {
 }): string {
   const medio = nombreDelMedio(params.medioPago);
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, recibimos tu compra <strong>${escapar(params.numero)}</strong>. Queda pendiente de pago por ${escapar(medio)}.`)}
+    ${parrafo(`${saludo(params.nombre)}, recibimos tu compra <strong>${escapar(params.numero)}</strong>. Queda pendiente de pago por ${escapar(medio)}.`)}
     ${tablaDeLineas(params.lineas)}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
       <tr><td style="padding:4px 0;color:#676B73;">Subtotal</td><td align="right" style="padding:4px 0;">${pesos(params.subtotal)}</td></tr>
@@ -104,16 +117,16 @@ export function compraRecibidaHTML(params: {
 }
 
 /** Recordatorio a la mitad del plazo: la compra sigue en pie y falta el pago. */
-export function faltaPagarHTML(params: { numero: string; nombre: string; total: number; medioPago: string | null; venceEn: Date | null; lineas: LineaDelEmail[]; enlace: string }): string {
+export function faltaPagarHTML(params: { numero: string; nombre: string; total: number; medioPago: string | null; venceEn: Date | null; lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>; enlace: string }): string {
   const porTransferencia = params.medioPago === "transferencia";
   const plazo = params.venceEn ? ` Te guardamos los productos hasta el ${escapar(formatoDelPlazo.format(params.venceEn))}.` : "";
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, todavía no recibimos el pago de ${pesos(params.total)} de tu compra <strong>${escapar(params.numero)}</strong>.${plazo}`)}
-    ${tablaDeLineas(params.lineas)}
+    ${parrafo(`${saludo(params.nombre)}, todavía no recibimos el pago de ${pesos(params.total)} de tu compra <strong>${escapar(params.numero)}</strong>.${plazo}`)}
+    ${listaDeProductos(params.lineas)}
     ${boton(params.enlace, porTransferencia ? "Ver los datos para transferir" : "Pagar mi compra")}
     ${nota(
       porTransferencia
-        ? "Si ya transferiste, no hace falta que hagas nada más: cuando se acredite te avisamos por email. Si tuviste algún problema, respondé este email y te ayudamos."
+        ? "Si ya transferiste, no vuelvas a transferir: respondé este email con el comprobante y lo confirmamos. Si tuviste algún problema, escribinos por acá y te ayudamos."
         : "Si ya pagaste, no vuelvas a pagar: cuando se acredite te avisamos por email. Si tuviste algún problema con el pago, respondé este email y te ayudamos.",
     )}`;
   return base("Falta el pago de tu compra", cuerpo);
@@ -122,7 +135,7 @@ export function faltaPagarHTML(params: { numero: string; nombre: string; total: 
 /** Al día siguiente de vencer: los productos se liberaron y la compra se puede armar de nuevo. */
 export function compraVencidaHTML(params: { numero: string; nombre: string; lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>; enlace: string }): string {
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, venció el plazo para pagar tu compra <strong>${escapar(params.numero)}</strong> y liberamos los productos.`)}
+    ${parrafo(`${saludo(params.nombre)}, venció el plazo para pagar tu compra <strong>${escapar(params.numero)}</strong> y liberamos los productos.`)}
     ${listaDeProductos(params.lineas)}
     ${parrafo("Si la seguís queriendo, la podés armar de nuevo desde acá, con el precio y el stock de este momento.")}
     ${boton(params.enlace, "Armar la compra de nuevo")}
@@ -133,7 +146,7 @@ export function compraVencidaHTML(params: { numero: string; nombre: string; line
 /** A quien marcó en el checkout que quería un recordatorio y no llegó a confirmar la compra. */
 export function carritoSinTerminarHTML(params: { nombre: string | null; lineas: Array<Pick<LineaDelEmail, "nombre" | "cantidad">>; enlace: string; enlaceParaOlvidar: string }): string {
   const cuerpo = `
-    ${parrafo(`Hola${params.nombre ? ` ${escapar(params.nombre)}` : ""}, nos pediste que te recordáramos la compra que no llegaste a terminar.`)}
+    ${parrafo(`${saludo(params.nombre)}, nos pediste que te recordáramos la compra que no llegaste a terminar.`)}
     ${listaDeProductos(params.lineas)}
     ${boton(params.enlace, "Retomar mi compra")}
     ${nota("El precio y el stock son los del momento en que comprás. Si tenés alguna duda, respondé este email.")}
@@ -143,7 +156,7 @@ export function carritoSinTerminarHTML(params: { nombre: string | null; lineas: 
 
 export function pagoAcreditadoHTML(params: { numero: string; nombre: string; total: number; demora: string | null; enlace: string }): string {
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, se acreditó el pago de ${pesos(params.total)} de tu compra <strong>${escapar(params.numero)}</strong>. Ya empezamos a prepararla.`)}
+    ${parrafo(`${saludo(params.nombre)}, se acreditó el pago de ${pesos(params.total)} de tu compra <strong>${escapar(params.numero)}</strong>. Ya empezamos a prepararla.`)}
     ${params.demora ? parrafo(escapar(params.demora)) : ""}
     ${boton(params.enlace, "Ver mi compra")}
     ${nota("Cuando despachemos el pedido te mandamos el número de seguimiento por este mismo medio.")}`;
@@ -171,7 +184,7 @@ export function pedidoEnviadoHTML(params: {
     ? `ya está en camino a la sucursal donde lo retirás: ${escapar(params.sucursal)}. Te avisan cuando esté listo para retirar.`
     : "ya salió hacia tu domicilio.";
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> ${destino}`)}
+    ${parrafo(`${saludo(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> ${destino}`)}
     ${seguimiento}
     ${params.demora ? parrafo(escapar(params.demora)) : ""}
     ${params.enlaceSeguimiento ? boton(params.enlaceSeguimiento, "Seguir el envío") : ""}
@@ -200,7 +213,7 @@ export function seguimientoCargadoHTML(params: {
       ? nota(`Con ese número lo seguís en el sitio de ${escapar(params.transporte)}.`)
       : "";
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, ya podés seguir el envío de tu compra <strong>${escapar(params.numero)}</strong>.`)}
+    ${parrafo(`${saludo(params.nombre)}, ya podés seguir el envío de tu compra <strong>${escapar(params.numero)}</strong>.`)}
     ${parrafo(`Número de seguimiento${params.transporte ? ` de ${escapar(params.transporte)}` : ""}: <strong>${escapar(params.seguimiento)}</strong>`)}
     ${params.sucursal ? parrafo(`Lo retirás en esta sucursal: ${escapar(params.sucursal)}. Te avisan cuando esté listo para retirar.`) : ""}
     ${dondeSeguirlo}
@@ -258,7 +271,7 @@ export function pedidoEntregadoHTML(params: {
       )
     : "";
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> figura como entregada.`)}
+    ${parrafo(`${saludo(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> figura como entregada.`)}
     ${parrafo("Si algo no está bien, respondé este email y lo resolvemos.")}
     ${nota(`Podés arrepentirte de la compra dentro de los 10 días corridos desde hoy, sin dar motivos, con el <a href="${escapar(params.enlaceArrepentimiento)}" style="color:#17191D;">botón de arrepentimiento</a>.`)}
     ${boton(params.enlace, "Ver mi compra")}
@@ -269,7 +282,7 @@ export function pedidoEntregadoHTML(params: {
 
 export function facturaDisponibleHTML(params: { numero: string; nombre: string; enlace: string; enlaceFactura: string }): string {
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, te mandamos la factura de tu compra <strong>${escapar(params.numero)}</strong>. Va adjunta en PDF.`)}
+    ${parrafo(`${saludo(params.nombre)}, te mandamos la factura de tu compra <strong>${escapar(params.numero)}</strong>. Va adjunta en PDF.`)}
     ${boton(params.enlaceFactura, "Bajar la factura")}
     ${nota(`También la tenés en <a href="${escapar(params.enlace)}" style="color:#17191D;">tu compra</a> y en Mi cuenta. Si ves un dato mal, respondé este email.`)}`;
   return base("Tu factura", cuerpo);
@@ -277,7 +290,7 @@ export function facturaDisponibleHTML(params: { numero: string; nombre: string; 
 
 export function pedidoCanceladoHTML(params: { numero: string; nombre: string; motivo: string | null; pagado: boolean; enlace: string }): string {
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> quedó cancelada${params.motivo ? `: ${escapar(params.motivo)}` : "."}`)}
+    ${parrafo(`${saludo(params.nombre)}, tu compra <strong>${escapar(params.numero)}</strong> quedó cancelada${params.motivo ? `: ${escapar(params.motivo)}` : "."}`)}
     ${params.pagado ? parrafo("Como ya estaba paga, te devolvemos el dinero por el mismo medio con el que pagaste. Te avisamos cuando esté hecho.") : ""}
     ${boton(params.enlace, "Ver mi compra")}
     ${nota("Si tenés dudas, respondé este email.")}`;
@@ -301,7 +314,7 @@ export function pedidoReintegradoHTML(params: {
   const numero = `<strong>${escapar(params.numero)}</strong>`;
   const queda = params.cancelada ? `tu compra ${numero} quedó cancelada` : `hicimos un reintegro de tu compra ${numero}`;
   const cuerpo = `
-    ${parrafo(`Hola ${escapar(params.nombre)}, ${queda}${params.motivo ? `: ${escapar(params.motivo)}` : "."}`)}
+    ${parrafo(`${saludo(params.nombre)}, ${queda}${params.motivo ? `: ${escapar(params.motivo)}` : "."}`)}
     ${parrafo(
       params.pagadoCon
         ? `Te devolvimos <strong>${escapar(params.monto)}</strong> por ${escapar(params.pagadoCon)}, al mismo medio con el que pagaste. Cuándo lo ves acreditado depende de ${escapar(params.pagadoCon)} y de tu banco o tarjeta.`
@@ -314,7 +327,7 @@ export function pedidoReintegradoHTML(params: {
 
 export function arrepentimientoRecibidoHTML(params: { codigo: string; nombre: string | null; numero: string | null }): string {
   const cuerpo = `
-    ${parrafo(`Hola${params.nombre ? ` ${escapar(params.nombre)}` : ""}, recibimos tu pedido de arrepentimiento${params.numero ? ` sobre la compra <strong>${escapar(params.numero)}</strong>` : ""}.`)}
+    ${parrafo(`${saludo(params.nombre)}, recibimos tu pedido de arrepentimiento${params.numero ? ` sobre la compra <strong>${escapar(params.numero)}</strong>` : ""}.`)}
     ${parrafo(`Tu código de identificación es <strong style="font-size:20px;letter-spacing:1px;">${escapar(params.codigo)}</strong>. Guardalo: con él seguimos el trámite.`)}
     ${parrafo("Dentro de las 24 horas te escribimos por este medio con los pasos para la devolución y el reintegro.")}
     ${nota("Podés arrepentirte dentro de los 10 días corridos desde que recibiste el producto. Si tenés dudas, respondé este email.")}`;

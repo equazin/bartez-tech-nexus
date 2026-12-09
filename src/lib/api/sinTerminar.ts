@@ -3,7 +3,7 @@ import { enlaceDeWhatsApp } from "./compradores";
 
 /**
  * Lo que quedó sin terminar en la tienda: compras sin pagar de los últimos 30 días y carritos de quienes pidieron un
- * recordatorio en el checkout. Lo arma la base (panel_sin_terminar, migración 155).
+ * recordatorio en el checkout. Lo arma la base (panel_sin_terminar, migración 156).
  */
 
 export interface RecordatorioDeLaCompra {
@@ -26,10 +26,10 @@ export interface CompraSinPagar {
   telefono: string | null;
   token: string | null;
   productos: string[];
-  /** Qué pasó con el último intento de pago. Nulo: no llegó a abrir el pago. */
-  pago: "rechazado" | "en_proceso" | "sin_intento" | null;
+  pago: "rechazado" | "en_proceso" | "sin_intento";
+  /** Por qué no conviene escribirle ahora. Nulo: se puede. El servidor lo vuelve a mirar al mandar. */
+  freno: "pago_en_curso" | "compro_otra" | "por_vencer" | "sin_stock" | null;
   recordatorios: RecordatorioDeLaCompra[];
-  compro_despues: boolean;
 }
 
 export interface CarritoSinTerminar {
@@ -67,14 +67,14 @@ export async function encenderRecordatorios(compras: boolean, carritos: boolean)
 }
 
 /** Manda ahora el recordatorio que corresponde al estado de la compra. Espera a que el servidor de correo lo acepte. */
-export async function mandarRecordatorio(orderId: number): Promise<void> {
+export async function mandarRecordatorio(orderId: number, reenviar: boolean): Promise<void> {
   const {
     data: { session },
   } = await supabase.auth.getSession();
   const respuesta = await fetch("/api/tienda?modulo=recordatorios&recurso=mandar", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-    body: JSON.stringify({ order_id: orderId }),
+    body: JSON.stringify({ order_id: orderId, reenviar }),
   });
   const json = (await respuesta.json().catch(() => ({}))) as { error?: string };
   if (!respuesta.ok) throw new Error(json.error ?? `Error ${respuesta.status}`);

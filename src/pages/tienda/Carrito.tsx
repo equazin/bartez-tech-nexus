@@ -63,7 +63,13 @@ function useEnlaceDelEmail(): string | null {
     if (!enlace) return;
     if (enlace.accion === "olvidar") {
       olvidarRecordatorio(enlace.token)
-        .then(() => setAviso("Borramos tu email y el carrito que teníamos guardado. No te vamos a mandar más recordatorios de esa compra."))
+        .then((habia) =>
+          setAviso(
+            habia
+              ? "Borramos tu email y el carrito que teníamos guardado. Por 90 días no te mandamos recordatorios de carritos, aunque marques la casilla."
+              : "No hay ningún carrito guardado con ese enlace: puede que ya lo hayamos borrado.",
+          ),
+        )
         .catch(() => setAviso("No pudimos borrar el carrito guardado. Probá de nuevo desde el enlace del email."));
       return;
     }

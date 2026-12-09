@@ -60,6 +60,8 @@ export interface PedidoCreado {
 
 export interface ItemDelPedido {
   producto_id: number;
+  /** Las líneas de servicio (armado, sistema y drivers...) traen este id y no tienen producto. */
+  servicio_id?: string | null;
   nombre: string;
   sku: string | null;
   cantidad: number;

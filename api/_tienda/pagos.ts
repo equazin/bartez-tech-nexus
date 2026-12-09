@@ -307,18 +307,29 @@ async function aviso(req: VercelRequest, res: VercelResponse) {
     const montoCoincide = pago.monto !== null && Math.abs(pago.monto - Number(fila.monto)) < 1 && (pago.moneda === null || pago.moneda === "ARS");
     const nota = !montoCoincide && pago.estado === "approved" ? "revisar: el monto o la moneda no coinciden con el pedido" : null;
     const yaAprobado = fila.estado === "aprobado";
-    await supabase
-      .from("pagos")
-      .update({
-        id_externo: pago.id,
-        estado: yaAprobado && estadoNuevo === "pendiente" ? "aprobado" : estadoNuevo,
-        cuotas: pago.cuotas,
-        detalle: { ...fila.detalle, ...pago.detalle, moneda: pago.moneda, monto_mercadopago: pago.monto },
-        nota: nota ?? undefined,
-        aprobado_en: pago.estado === "approved" ? new Date().toISOString() : undefined,
-        actualizado_en: new Date().toISOString(),
-      })
-      .eq("id", fila.id);
+    // Los intentos sobre el mismo enlace comparten esta fila. Si uno está en revisión o aprobado, el rechazo de otro no
+    // lo tapa: la compra parecería sin pagar. El aviso queda anotado igual.
+    const tapariaOtroIntento =
+      (estadoNuevo === "rechazado" || estadoNuevo === "cancelado") &&
+      fila.id_externo !== null &&
+      String(fila.id_externo) !== String(pago.id) &&
+      ["aprobado", "pendiente", "vencido"].includes(fila.estado);
+    if (tapariaOtroIntento) {
+      resultado = "otro_intento";
+    } else {
+      await supabase
+        .from("pagos")
+        .update({
+          id_externo: pago.id,
+          estado: yaAprobado && estadoNuevo === "pendiente" ? "aprobado" : estadoNuevo,
+          cuotas: pago.cuotas,
+          detalle: { ...fila.detalle, ...pago.detalle, moneda: pago.moneda, monto_mercadopago: pago.monto },
+          nota: nota ?? undefined,
+          aprobado_en: pago.estado === "approved" ? new Date().toISOString() : undefined,
+          actualizado_en: new Date().toISOString(),
+        })
+        .eq("id", fila.id);
+    }
 
     if (pago.estado === "approved" && montoCoincide) {
       const { data: marcado, error } = await supabase.rpc("tienda_marcar_pagado", { p_order_id: fila.order_id });

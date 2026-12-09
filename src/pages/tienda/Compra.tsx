@@ -129,13 +129,14 @@ function PagarPorTransferencia({ pedido, token }: { pedido: PedidoPublico; token
 function ArmarDeNuevo({ pedido }: { pedido: PedidoPublico }) {
   const navegar = useNavigate();
   const lineas = pedido.items.flatMap((i) => (i.producto_id && i.slug ? [{ productoId: i.producto_id, slug: i.slug, cantidad: i.cantidad }] : []));
+  const servicios = pedido.items.flatMap((i) => (i.servicio_id ? [i.servicio_id] : []));
   if (lineas.length === 0) return null;
   return (
     <div className="mt-4 space-y-2">
       <Button
         size="lg"
         onClick={() => {
-          reponerEnElCarrito(lineas);
+          reponerEnElCarrito(lineas, servicios);
           navegar("/carrito");
         }}
       >

@@ -109,9 +109,10 @@ export function TableroDeLaTienda({
   const pedidos = useMemo(() => (contarPruebas ? deLaTienda : deLaTienda.filter((p) => !esPrueba(p))), [contarPruebas, deLaTienda, esPrueba]);
   const pagos = useMemo(() => pagosPorPedido(resumen?.pagos ?? []), [resumen]);
   const costosReales = resumen?.costosReales;
+  const horasParaTransferir = resumen?.pendienteVenceHoras ?? null;
   const ventas = useMemo(() => resumirVentas(pedidos, pagos, periodo, costosReales), [pedidos, pagos, periodo, costosReales]);
   const ventasAntes = useMemo(() => resumirVentas(pedidos, pagos, periodo.anterior, costosReales), [pedidos, pagos, periodo, costosReales]);
-  const enCurso = useMemo(() => pedidosEnCurso(pedidos, ahora), [pedidos, ahora]);
+  const enCurso = useMemo(() => pedidosEnCurso(pedidos, ahora, horasParaTransferir), [pedidos, ahora, horasParaTransferir]);
   const compras = useMemo(() => comprasDelRango(pedidos, periodo), [pedidos, periodo]);
 
   const visitas = resumen?.visitas ?? null;

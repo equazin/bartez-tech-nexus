@@ -27,14 +27,21 @@ const formatoFechaYHora = new Intl.DateTimeFormat("es-AR", { day: "2-digit", mon
 const fechaYHora = (fecha: string): string => formatoFechaYHora.format(new Date(fecha));
 
 const QUE_PASO_CON_EL_PAGO: Record<string, string> = {
-  rechazado: "Intentó pagar y el pago fue rechazado.",
-  en_proceso: "Hay un pago en proceso: esperá a que se resuelva antes de escribirle.",
+  rechazado: "Intentó pagar, pero el pago fue rechazado o cancelado.",
+  en_proceso: "Hay un pago en proceso.",
   sin_intento: "No llegó ningún intento de pago.",
+};
+
+const POR_QUE_NO_ESCRIBIRLE: Record<NonNullable<CompraSinPagar["freno"]>, string> = {
+  pago_en_curso: "Esperá a que se resuelva antes de escribirle.",
+  compro_otra: "No hace falta escribirle: ya pagó otra compra.",
+  por_vencer: "El plazo está por vencer: en unos minutos vas a poder mandarle el de compra vencida.",
+  sin_stock: "Ninguno de sus productos se puede comprar ahora.",
 };
 
 function textoDelPago(compra: CompraSinPagar): string {
   if (compra.medio === "transferencia" && compra.pago !== "en_proceso") return "No se confirmó ninguna transferencia.";
-  return QUE_PASO_CON_EL_PAGO[compra.pago ?? "sin_intento"];
+  return QUE_PASO_CON_EL_PAGO[compra.pago];
 }
 
 function Encendido({ titulo, detalle, desde, disabled, onCambiar }: { titulo: string; detalle: string; desde: string | null | undefined; disabled: boolean; onCambiar: (encendido: boolean) => void }) {
@@ -50,11 +57,15 @@ function Encendido({ titulo, detalle, desde, disabled, onCambiar }: { titulo: st
   );
 }
 
+function recordatorioYaMandado(compra: CompraSinPagar): boolean {
+  const tipo = compra.estado === "vencido" ? "vencida" : "falta_pagar";
+  return compra.recordatorios.some((r) => r.tipo === tipo);
+}
+
 function FilaDeCompra({ compra, mandando, onMandar, onVerCompra }: { compra: CompraSinPagar; mandando: boolean; onMandar: () => void; onVerCompra: (id: number) => void }) {
   const whatsapp = whatsappDeLaCompra(compra);
-  const tipo = compra.estado === "vencido" ? "vencida" : "falta_pagar";
-  const yaMandado = compra.recordatorios.some((r) => r.tipo === tipo);
-  const conviene = compra.pago !== "en_proceso" && !compra.compro_despues;
+  const yaMandado = recordatorioYaMandado(compra);
+  const conviene = compra.freno === null;
   return (
     <li className="flex flex-col gap-3 px-5 py-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -64,7 +75,7 @@ function FilaDeCompra({ compra, mandando, onMandar, onVerCompra }: { compra: Com
               {compra.numero} · <span className="tabular-nums">{formatearPesos(compra.total)}</span>
             </span>
             <Badge variant={compra.estado === "vencido" ? "muted" : "outline"}>{ESTADO_DE_LA_COMPRA[compra.estado] ?? compra.estado}</Badge>
-            {compra.compro_despues && <Badge variant="success">Compró después</Badge>}
+            {compra.freno === "compro_otra" && <Badge variant="success">Pagó otra compra</Badge>}
           </div>
           <p>{compra.nombre ?? "Sin nombre"}</p>
           <p className="break-words text-[13px] text-muted-foreground">{[compra.email, compra.telefono].filter(Boolean).join(" · ")}</p>
@@ -96,7 +107,7 @@ function FilaDeCompra({ compra, mandando, onMandar, onVerCompra }: { compra: Com
         ]
           .filter(Boolean)
           .join(" · ")}
-        . {textoDelPago(compra)}
+        . {textoDelPago(compra)} {compra.freno ? POR_QUE_NO_ESCRIBIRLE[compra.freno] : ""}
       </p>
       {compra.recordatorios.map((r) => (
         <p key={r.tipo} className="text-[13px]">
@@ -155,7 +166,7 @@ export function SinTerminarTab({ isAdmin, onVerCompra }: { isAdmin: boolean; onV
   async function mandar(compra: CompraSinPagar) {
     setMandando(compra.id);
     try {
-      await mandarRecordatorio(compra.id);
+      await mandarRecordatorio(compra.id, recordatorioYaMandado(compra));
       toast.success(`El recordatorio de ${compra.numero} salió.`);
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "No se pudo mandar el recordatorio.");
@@ -192,14 +203,14 @@ export function SinTerminarTab({ isAdmin, onVerCompra }: { isAdmin: boolean; onV
       <SurfaceCard padding="md" className="divide-y divide-border">
         <Encendido
           titulo="Recordatorios de compras sin pagar"
-          detalle="Un mail a la mitad del plazo para pagar (a la hora con Mercado Pago, al día con transferencia, con los plazos de hoy) y otro al día siguiente de vencer. Vale para las compras que entren desde que lo encendés."
+          detalle="Un mail a la mitad del plazo para pagar (a la hora con Mercado Pago, al día con transferencia, con los plazos de hoy) y otro al día siguiente de vencer, si alguno de los productos se puede comprar. No le llega a quien tiene un pago en proceso o ya pagó otra compra. Vale para las compras que entren desde que lo encendés."
           desde={encendido.compras_desde}
           disabled={!isAdmin || guardando}
           onCambiar={(compras) => void encender({ compras }, encendido)}
         />
         <Encendido
           titulo="Recordatorio de carritos"
-          detalle="Suma una casilla sin marcar en el checkout. A quien la marca y no confirma la compra le llega un solo mail, a las dos horas y de 9 a 21."
+          detalle="Suma una casilla sin marcar en el checkout. A quien la marca y no confirma la compra le llega un solo mail, a las dos horas y de 9 a 21, y como mucho uno cada 7 días por persona."
           desde={encendido.carritos_desde}
           disabled={!isAdmin || guardando}
           onCambiar={(conCarritos) => void encender({ carritos: conCarritos }, encendido)}

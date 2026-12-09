@@ -245,6 +245,9 @@ export default function Checkout() {
   // recién al marcarlo se guardan el email y el carrito. Nunca frena la compra.
   const [ofreceRecordatorio, setOfreceRecordatorio] = useState(false);
   const [recordar, setRecordar] = useState(false);
+  const [errorAlOlvidar, setErrorAlOlvidar] = useState(false);
+  // Guardar y borrar van en fila: si la persona desmarca mientras se está guardando, el borrado corre después.
+  const ultimoCambio = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     let cancelado = false;
     recordatorioDisponible()
@@ -261,19 +264,28 @@ export default function Checkout() {
   useEffect(() => {
     if (!recordar || !emailValido || enviando || cargando || lineas.length === 0) return;
     const espera = window.setTimeout(() => {
-      guardarRecordatorio({
+      const carrito = {
         email: f.email.trim(),
         nombre: f.nombre.trim() || undefined,
         items: lineas.map(({ linea }) => ({ product_id: linea.productoId, quantity: linea.cantidad })),
         servicios: serviciosElegidos.length > 0 ? serviciosElegidos.map((s) => s.id) : undefined,
-      }).catch(() => undefined);
+      };
+      ultimoCambio.current = ultimoCambio.current.then(() => guardarRecordatorio(carrito)).catch(() => undefined);
     }, 1_500);
     return () => window.clearTimeout(espera);
   }, [recordar, emailValido, enviando, cargando, lineas.length, claveDeEnvio, claveDeServicios, f.email, f.nombre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function cambiarRecordar(marcado: boolean) {
     setRecordar(marcado);
-    if (!marcado) olvidarRecordatorio().catch(() => undefined);
+    setErrorAlOlvidar(false);
+    if (marcado) return;
+    ultimoCambio.current = ultimoCambio.current
+      .then(() => olvidarRecordatorio())
+      .catch(() => {
+        // No se pudo borrar: la casilla vuelve a mostrar lo que está guardado.
+        setRecordar(true);
+        setErrorAlOlvidar(true);
+      });
   }
 
   const elegida = opciones?.find((o) => o.id === f.opcion_envio) ?? null;
@@ -424,7 +436,8 @@ export default function Checkout() {
                 <input type="checkbox" checked={recordar} onChange={(e) => cambiarRecordar(e.target.checked)} className="mt-1" />
                 <span>
                   Si no termino la compra, quiero un recordatorio por email
-                  <span className="block text-muted-foreground">Guardamos tu nombre, tu email y este carrito hasta 30 días. Lo podés borrar desde el mismo email.</span>
+                  <span className="block text-muted-foreground">Guardamos tu nombre, tu email y este carrito hasta 30 días. Lo podés borrar desde el mismo email. Como mucho te mandamos uno por semana.</span>
+                  {errorAlOlvidar && <span className="block text-danger">No pudimos borrar el recordatorio. Probá de nuevo en un momento.</span>}
                 </span>
               </label>
             )}

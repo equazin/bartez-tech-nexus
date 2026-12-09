@@ -164,7 +164,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const pedido = parseado.data;
 
   const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "").split(",")[0].trim();
-  if (excedeLaTasa(`${ip}|${pedido.comprador.email.toLowerCase()}`)) {
+  // También por conexión: cada compra manda mails al email que se escribe, y cambiarlo no tiene que dar más intentos.
+  if (excedeLaTasa(`${ip}|${pedido.comprador.email.toLowerCase()}`) || (ip !== "" && excedeLaTasa(ip))) {
     return fail(res, "Demasiados intentos seguidos. Esperá un minuto y volvé a probar.", 429);
   }
 

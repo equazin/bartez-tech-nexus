@@ -10,7 +10,6 @@ import {
   pedidoEnviadoHTML,
   pedidoReintegradoHTML,
   seguimientoCargadoHTML,
-  type LineaDelEmail,
 } from "./plantillas.js";
 import { getSupabaseAdmin } from "./supabaseServer.js";
 import { esCobroEnLinea, NOMBRE_DEL_PROVEEDOR, nombreDelMedio, proveedorDelMedio } from "./medios.js";
@@ -31,6 +30,14 @@ export type TipoDeAviso = "pago_acreditado" | "seguimiento" | "enviado" | "entre
 export const ESTADO_DEL_RECORDATORIO = { falta_pagar: "pendiente_pago", vencida: "vencido" } as const;
 export type TipoDeRecordatorio = keyof typeof ESTADO_DEL_RECORDATORIO;
 export const esRecordatorio = (tipo: string): tipo is TipoDeRecordatorio => Object.prototype.hasOwnProperty.call(ESTADO_DEL_RECORDATORIO, tipo);
+
+/** Por qué no se manda un recordatorio (recordatorio_freno, en la base), dicho para el panel. */
+const MOTIVO_DEL_FRENO: Record<string, string> = {
+  pago_en_curso: "Hay un pago en proceso: esperá a que se resuelva antes de escribirle.",
+  compro_otra: "Esa persona ya pagó otra compra.",
+  por_vencer: "El plazo para pagar está por vencer: esperá unos minutos y mandale el de compra vencida.",
+  sin_stock: "Ninguno de los productos de esa compra se puede comprar ahora.",
+};
 
 /** Lo que pasó con un aviso. El panel lo muestra cuando el aviso se pidió a mano. */
 export type ResultadoDelAviso = { enviado: true } | { enviado: false; motivo: string };
@@ -75,11 +82,11 @@ interface PedidoParaAvisar {
   payment_method: string | null;
   shipping_address: string | null;
   created_at: string;
-  products: Array<{ name?: string; quantity?: number; precio_final?: number }> | null;
+  products: Array<{ name?: string; quantity?: number }> | null;
 }
 
-const lineasDe = (pedido: PedidoParaAvisar): LineaDelEmail[] =>
-  (Array.isArray(pedido.products) ? pedido.products : []).map((l) => ({ nombre: l.name ?? "Producto", cantidad: Number(l.quantity ?? 1), precioFinal: Number(l.precio_final ?? 0) }));
+const lineasDe = (pedido: PedidoParaAvisar): Array<{ nombre: string; cantidad: number }> =>
+  (Array.isArray(pedido.products) ? pedido.products : []).map((l) => ({ nombre: l.name ?? "Producto", cantidad: Number(l.quantity ?? 1) }));
 
 const ASUNTOS: Record<TipoDeAviso, string> = {
   pago_acreditado: "Pago acreditado de tu compra {numero}",
@@ -154,7 +161,12 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
     if (tipo === "seguimiento" && !seguimiento) return { enviado: false, motivo: "Falta el número de seguimiento." };
 
     // Entre que se decidió mandarlo y ahora la compra pudo pagarse o vencer: ese recordatorio ya no corresponde.
-    if (esRecordatorio(tipo) && pedido.status !== ESTADO_DEL_RECORDATORIO[tipo]) return { enviado: false, motivo: "La compra cambió de estado: actualizá la pantalla." };
+    if (esRecordatorio(tipo)) {
+      if (pedido.status !== ESTADO_DEL_RECORDATORIO[tipo]) return { enviado: false, motivo: "La compra cambió de estado: actualizá la pantalla." };
+      const { data: freno, error: errorDelFreno } = await supabase.rpc("recordatorio_freno", { p_order_id: pedido.id });
+      if (errorDelFreno) throw new Error(errorDelFreno.message);
+      if (typeof freno === "string") return { enviado: false, motivo: MOTIVO_DEL_FRENO[freno] ?? "Ese recordatorio no corresponde ahora." };
+    }
 
     // Reenvío pedido desde el panel: se saca la anotación anterior para que el mismo aviso pueda salir otra vez.
     if (extra.reenviar) await supabase.from("avisos_al_comprador").delete().eq("order_id", pedido.id).eq("tipo", tipo);

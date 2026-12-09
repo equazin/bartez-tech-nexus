@@ -27,6 +27,7 @@ export interface PedidoDelTablero {
   /** Con envío de Zipnova, el aviso de Zipnova la pasa sola a entregada. */
   zipnova_envio_id?: number | null;
   comprador_nombre?: string | null;
+  comprador_email?: string | null;
   factura_path?: string | null;
   envio_detalle?: DetalleDelEnvio | null;
   products: LineaDeLaTienda[];
@@ -216,13 +217,24 @@ export interface PedidosEnCurso {
    * no da su API sin un mínimo de envíos por mes), así que hay que mirar el seguimiento y marcarlas entregadas a mano.
    */
   enCaminoSinAviso: EnCaminoSinAviso;
-  /** Hechas en los últimos DIAS_PARA_RECUPERAR_UNA_COMPRA días y vencidas sin pagar. */
+  /** Vencidas sin pagar en los últimos DIAS_PARA_RECUPERAR_UNA_COMPRA días, sin las de quien pagó otra compra. */
   vencidasHacePoco: GrupoDePedidos;
   sinFactura: GrupoDePedidos;
 }
 
-/** Lo que está abierto ahora, sin importar el período. */
-export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date = new Date()): PedidosEnCurso {
+/** Quien cambia de medio hace otra compra: si pagó una, la otra no hay que recuperarla. */
+function pagoOtraCompra(compra: PedidoDelTablero, pedidos: readonly PedidoDelTablero[]): boolean {
+  const email = compra.comprador_email?.toLowerCase();
+  if (!email) return false;
+  const desde = new Date(compra.created_at).getTime();
+  return pedidos.some((p) => p.id !== compra.id && p.comprador_email?.toLowerCase() === email && Boolean(p.pagado_en) && new Date(p.pagado_en ?? "").getTime() >= desde);
+}
+
+/**
+ * Lo que está abierto ahora, sin importar el período. `horasParaTransferir`: el plazo de una compra por transferencia,
+ * para contar desde que venció (con los otros medios son un par de horas y alcanza con la fecha de la compra).
+ */
+export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date = new Date(), horasParaTransferir: number | null = null): PedidosEnCurso {
   const pendientes = pedidos.filter((p) => p.status === "pendiente_pago");
   const enviados = pedidos.filter((p) => p.status === "enviado");
   const limite = ahora.getTime() - DIAS_PARA_REVISAR_LA_ENTREGA * 24 * 60 * 60 * 1000;
@@ -232,7 +244,11 @@ export function pedidosEnCurso(pedidos: readonly PedidoDelTablero[], ahora: Date
     return Number.isFinite(despacho) && despacho <= limite;
   });
   const desdeCuandoRecuperar = ahora.getTime() - DIAS_PARA_RECUPERAR_UNA_COMPRA * 24 * 60 * 60 * 1000;
-  const vencidas = pedidos.filter((p) => p.status === "vencido" && new Date(p.created_at).getTime() >= desdeCuandoRecuperar);
+  const vencidas = pedidos.filter((p) => {
+    if (p.status !== "vencido") return false;
+    const plazo = p.payment_method === "transferencia" ? (horasParaTransferir ?? 0) * 60 * 60 * 1000 : 0;
+    return new Date(p.created_at).getTime() + plazo >= desdeCuandoRecuperar && !pagoOtraCompra(p, pedidos);
+  });
   // Las que no tienen transporte cargado (por ejemplo, lo que despacha directo un mayorista) no suman un nombre.
   const transportes = [
     ...new Set(sinAviso.map((p) => NOMBRE_DEL_TRANSPORTE[(p.shipping_provider ?? "").trim().toLowerCase()]).filter((n): n is string => Boolean(n))),
