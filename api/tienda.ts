@@ -6,6 +6,7 @@ import cuenta from "./_tienda/cuenta.js";
 import envios from "./_tienda/envios.js";
 import feed from "./_tienda/feed.js";
 import legal from "./_tienda/legal.js";
+import opiniones from "./_tienda/opiniones.js";
 import orders from "./_tienda/orders.js";
 import pagina from "./_tienda/pagina.js";
 import pagos from "./_tienda/pagos.js";
@@ -21,6 +22,7 @@ import sincronizacion from "./_tienda/sincronizacion.js";
  * La sincronización automática (dólar del BNA y ELIT) se llama directo: /api/tienda?modulo=sincronizacion.
  * El seguimiento de los envíos de Andreani, también: /api/tienda?modulo=andreani (crons, panel y avisos de Andreani).
  * Los recordatorios de compras y carritos sin terminar: /api/tienda?modulo=recordatorios (la base, la tienda y el panel).
+ * Las opiniones de compras verificadas: /api/tienda?modulo=opiniones (la base, el formulario del mail y el panel).
  * El feed de productos para Google sale por /feed-google.xml (modulo=feed).
  * Las direcciones de categoría o de producto sin página propia en el despliegue pasan por modulo=pagina, que
  * responde 200 o 404 según existan.
@@ -30,11 +32,12 @@ export const config = { maxDuration: 60 };
 
 type Manejador = (req: VercelRequest, res: VercelResponse) => Promise<unknown> | unknown;
 
-const MODULOS: Record<string, Manejador> = { andreani, checkout, cuenta, envios, feed, legal, orders, pagina, pagos, precios, recordatorios, sincronizacion };
+const MODULOS: Record<string, Manejador> = { andreani, checkout, cuenta, envios, feed, legal, opiniones, orders, pagina, pagos, precios, recordatorios, sincronizacion };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const modulo = typeof req.query.modulo === "string" ? req.query.modulo : "";
-  const manejador = MODULOS[modulo];
+  // Solo los módulos propios: "constructor" o "toString" vienen del prototipo y dejarían la llamada sin respuesta.
+  const manejador = Object.prototype.hasOwnProperty.call(MODULOS, modulo) ? MODULOS[modulo] : undefined;
   if (!manejador) {
     res.status(404).json({ success: false, error: "No existe ese módulo de la tienda." });
     return;

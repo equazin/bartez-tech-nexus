@@ -333,3 +333,108 @@ export function arrepentimientoRecibidoHTML(params: { codigo: string; nombre: st
     ${nota("Podés arrepentirte dentro de los 10 días corridos desde que recibiste el producto. Si tenés dudas, respondé este email.")}`;
   return base("Recibimos tu arrepentimiento", cuerpo);
 }
+
+// ── Opiniones de compras verificadas ────────────────────────────────────────
+
+const notaChica = (texto: string): string => `<p style="margin:20px 0 0;font-size:12px;line-height:18px;color:#676B73;">${texto}</p>`;
+
+/** "la tienda" o el nombre del producto en negrita: de qué es la opinión, dicho dentro de una oración. */
+const sobreQue = (sobre: string | null): string => (sobre ? `<strong>${escapar(sobre)}</strong>` : "la tienda");
+
+/**
+ * Cinco estrellas, cada una un enlace de 40×40 al formulario con esa calificación ya marcada. Van como caracteres y
+ * no como imágenes (muchos clientes de correo las bloquean) y en una tabla, que es lo único que todos respetan para
+ * el tamaño y la separación. `enlaceDe(n)` arma el enlace de n estrellas.
+ */
+function estrellasEnlazadas(enlaceDe: (estrellas: number) => string): string {
+  const celdas = [1, 2, 3, 4, 5]
+    .map((n) => {
+      const etiqueta = `${n} ${n === 1 ? "estrella" : "estrellas"}`;
+      return `<td width="40" height="40" align="center" valign="middle" style="width:40px;height:40px;padding:0;">
+          <a href="${escapar(enlaceDe(n))}" title="${etiqueta}" aria-label="${etiqueta}" style="display:block;width:40px;height:40px;line-height:40px;text-align:center;font-size:28px;color:#C9CCD2;text-decoration:none;">&#9733;</a>
+        </td>`;
+    })
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 0;"><tr>${celdas}</tr></table>`;
+}
+
+/** Una caja con lo que se califica (la tienda o un producto) y sus estrellas. Sin foto: los clientes de correo bloquean imágenes. */
+function cajaParaCalificar(titulo: string, detalle: string | null, estrellas: string): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;border:1px solid #D5D7DC;border-radius:12px;border-collapse:separate;">
+      <tr><td style="padding:16px 18px;">
+        <p style="margin:0;font-size:15px;line-height:22px;font-weight:bold;">${escapar(titulo)}</p>
+        ${detalle ? `<p style="margin:0;font-size:13px;line-height:20px;color:#676B73;">${escapar(detalle)}</p>` : ""}
+        ${estrellas}
+      </td></tr>
+    </table>`;
+}
+
+/**
+ * Pide la opinión de una compra entregada: sale una sola vez, 10 días después de la entrega. Tocar una estrella abre
+ * el formulario con esa calificación marcada; `enlace` es el del formulario (ya trae `?t=`), así que lo demás va con `&`.
+ */
+export function pedirOpinionHTML(p: {
+  nombre: string | null;
+  numero: string;
+  enlace: string;
+  productos: Array<{ id: number; nombre: string }>;
+  /** Los productos de la compra que no entraron en el mail: se califican en el formulario. */
+  masProductos: number;
+  enlaceParaFrenar: string;
+}): string {
+  // "Hola, Martín." en su propio párrafo, como en la maqueta. El nombre puede terminar en punto o coma ("Juan P."):
+  // se saca para no cerrar con dos signos.
+  const hola = saludo(p.nombre).replace(/^Hola /, "Hola, ").replace(/[.,]$/, "");
+  const tienda = cajaParaCalificar(
+    "La tienda",
+    "Cómo te atendimos y cómo te llegó la compra",
+    estrellasEnlazadas((n) => `${p.enlace}&tienda=${n}`),
+  );
+  const productos = p.productos
+    .map((producto) => cajaParaCalificar(producto.nombre, null, estrellasEnlazadas((n) => `${p.enlace}&producto=${producto.id}&estrellas=${n}`)))
+    .join("");
+  const mas =
+    p.masProductos > 0
+      ? `<p style="margin:0 0 12px;font-size:14px;line-height:22px;color:#676B73;">Y ${p.masProductos} ${p.masProductos === 1 ? "producto más" : "productos más"}: los calificás desde «Escribir mi opinión».</p>`
+      : "";
+  const cuerpo = `
+    ${parrafo(`${hola}.`)}
+    ${parrafo(`Hace unos días recibiste tu compra <strong>${escapar(p.numero)}</strong>. Contanos cómo te fue: tu opinión ayuda a quien está por comprar y a nosotros a mejorar. Tocá las estrellas y listo.`)}
+    ${tienda}
+    ${productos}
+    ${mas}
+    ${boton(p.enlace, "Escribir mi opinión")}
+    ${nota("Publicamos todas las opiniones, también las negativas. Solo sacamos insultos, datos personales y enlaces. Opinar es voluntario y no te damos nada a cambio.")}
+    ${nota("¿Tuviste un problema con la compra? Respondé este mail y lo vemos aparte.")}
+    ${notaChica(`Te escribimos una sola vez por esta compra. Si no querés recibir más pedidos de opinión, <a href="${escapar(p.enlaceParaFrenar)}" style="color:#676B73;">dejá de recibirlos</a>.`)}`;
+  return base("¿Cómo te fue con tu compra?", cuerpo);
+}
+
+/** Teqo respondió una opinión publicada. Sale la primera vez que se responde. */
+export function opinionRespondidaHTML(p: { nombre: string | null; numero: string; sobre: string | null; respuesta: string; enlace: string }): string {
+  // La respuesta la escribe el panel: se escapa igual y se respetan sus saltos de línea.
+  const respuesta = escapar(p.respuesta).replace(/\r?\n/g, "<br>");
+  const cuerpo = `
+    ${parrafo(`${saludo(p.nombre)}, respondimos la opinión que dejaste por tu compra <strong>${escapar(p.numero)}</strong>, sobre ${sobreQue(p.sobre)}.`)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 0;background:#F4F4F5;border-radius:12px;">
+      <tr><td style="padding:16px 18px;">
+        <p style="margin:0 0 6px;font-size:13px;line-height:20px;color:#676B73;">Respondió el equipo de Teqo</p>
+        <p style="margin:0;font-size:15px;line-height:22px;">${respuesta}</p>
+      </td></tr>
+    </table>
+    ${boton(p.enlace, "Ver tu opinión publicada")}
+    ${nota("Si querés agregar algo, respondé este mail.")}`;
+  return base("Te respondimos tu opinión", cuerpo);
+}
+
+/**
+ * La opinión no se publicó. `motivo` llega como texto para completar "No la publicamos porque…" (por ejemplo,
+ * "tiene datos personales"). Tono neutro: dice qué pasó, sin culpar a nadie.
+ */
+export function opinionOcultaHTML(p: { nombre: string | null; numero: string; sobre: string | null; motivo: string }): string {
+  const cuerpo = `
+    ${parrafo(`${saludo(p.nombre)}, leímos la opinión que dejaste por tu compra <strong>${escapar(p.numero)}</strong>, sobre ${sobreQue(p.sobre)}. Gracias por tomarte el tiempo.`)}
+    ${parrafo(`No la publicamos porque ${escapar(p.motivo)}.`)}
+    ${nota("Si querés, podés escribirnos respondiendo este mail.")}`;
+  return base("Sobre tu opinión", cuerpo);
+}

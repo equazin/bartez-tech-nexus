@@ -4,11 +4,14 @@ import { createMailerTransport, getDefaultFromEmail, registroDelEnvio, sanitizeH
 import {
   compraVencidaHTML,
   faltaPagarHTML,
+  opinionOcultaHTML,
+  opinionRespondidaHTML,
   pagoAcreditadoHTML,
   pedidoCanceladoHTML,
   pedidoEntregadoHTML,
   pedidoEnviadoHTML,
   pedidoReintegradoHTML,
+  pedirOpinionHTML,
   seguimientoCargadoHTML,
 } from "./plantillas.js";
 import { getSupabaseAdmin } from "./supabaseServer.js";
@@ -24,7 +27,18 @@ import { esCobroEnLinea, NOMBRE_DEL_PROVEEDOR, nombreDelMedio, proveedorDelMedio
  * (estadoDelMail). La anotación guarda `confirmado_en` cuando el servidor de correo aceptó el mail.
  */
 
-export type TipoDeAviso = "pago_acreditado" | "seguimiento" | "enviado" | "entregado" | "cancelado" | "reintegrado" | "falta_pagar" | "vencida";
+export type TipoDeAviso =
+  | "pago_acreditado"
+  | "seguimiento"
+  | "enviado"
+  | "entregado"
+  | "cancelado"
+  | "reintegrado"
+  | "falta_pagar"
+  | "vencida"
+  | "opinion"
+  | "opinion_respondida"
+  | "opinion_oculta";
 
 /** Los recordatorios de una compra sin pagar, con el estado en que tiene que seguir la compra para que salgan. */
 export const ESTADO_DEL_RECORDATORIO = { falta_pagar: "pendiente_pago", vencida: "vencido" } as const;
@@ -38,6 +52,26 @@ const MOTIVO_DEL_FRENO: Record<string, string> = {
   por_vencer: "El plazo para pagar está por vencer: esperá unos minutos y mandale el de compra vencida.",
   sin_stock: "Ninguno de los productos de esa compra se puede comprar ahora.",
 };
+
+/** Por qué no se pide la opinión de una compra (opinion_freno, en la base, migración 158), dicho para el panel. */
+const MOTIVO_DEL_FRENO_DE_OPINION: Record<string, string> = {
+  no_entregada: "La compra todavía no figura como entregada.",
+  sin_email: "La compra no tiene email.",
+  reintegrada: "La compra se reintegró.",
+  arrepentimiento: "La compra tiene un pedido de arrepentimiento.",
+  frenado: "Esa persona pidió no recibir más pedidos de opinión.",
+};
+
+/** Cómo sigue "No la publicamos porque…" en el mail de una opinión oculta, según el motivo que eligió el panel. */
+const TEXTO_DEL_MOTIVO_DE_OCULTAR: Record<string, string> = {
+  insultos: "tiene palabras que no publicamos",
+  datos_personales: "tiene datos personales",
+  enlaces: "tiene enlaces",
+  otro: "no cumple con cómo publicamos las opiniones",
+};
+
+/** Cuántos productos van con estrellas en el mail que pide la opinión; los demás se califican en el formulario. */
+const PRODUCTOS_EN_EL_PEDIDO_DE_OPINION = 5;
 
 /** Lo que pasó con un aviso. El panel lo muestra cuando el aviso se pidió a mano. */
 export type ResultadoDelAviso = { enviado: true } | { enviado: false; motivo: string };
@@ -57,6 +91,8 @@ export interface ExtraDelAviso {
    * contestar haría que el comprador lo reciba muchas veces.
    */
   unSoloIntento?: boolean;
+  /** La opinión de esa compra de la que se avisa: para la respuesta de Teqo y para la opinión no publicada. */
+  opinionId?: number;
 }
 
 /** Lo máximo que puede tardar un mail en salir antes de darlo por perdido: los topes del servidor de correo suman menos. */
@@ -97,6 +133,9 @@ const ASUNTOS: Record<TipoDeAviso, string> = {
   reintegrado: "Reintegro de tu compra {numero}",
   falta_pagar: "Falta el pago de tu compra {numero}",
   vencida: "Venció el plazo para pagar tu compra {numero}",
+  opinion: "¿Cómo te fue con tu compra {numero}?",
+  opinion_respondida: "Te respondimos tu opinión sobre la compra {numero}",
+  opinion_oculta: "Sobre tu opinión de la compra {numero}",
 };
 
 export function sitioPublico(): string {
@@ -126,6 +165,72 @@ function transporteDe(pedido: PedidoParaAvisar): string | null {
 const sucursalDe = (pedido: PedidoParaAvisar): string | null => (pedido.envio_detalle?.opcion === "sucursal" ? (pedido.envio_detalle.sucursal ?? null) : null);
 
 export const esTipoDeAviso = (valor: string): valor is TipoDeAviso => Object.prototype.hasOwnProperty.call(ASUNTOS, valor);
+
+/**
+ * Los productos de una compra, sin servicios ni repetidos y en el orden en que se cargaron, con el nombre con que se
+ * vendieron (order_items.name). Sale de order_items y no de orders.products, que trae costos.
+ */
+export async function productosDeLaCompra(orderId: number): Promise<Array<{ id: number; nombre: string }>> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("order_items")
+    .select("product_id, name")
+    .eq("order_id", orderId)
+    .not("product_id", "is", null)
+    .order("id", { ascending: true });
+  if (error) throw new Error(error.message);
+  const lineas = ((data ?? []) as Array<{ product_id: number | null; name: string | null }>)
+    .map((l) => ({ id: Number(l.product_id), nombre: (l.name ?? "").trim() || "Producto" }))
+    .filter((l) => Number.isInteger(l.id) && l.id > 0);
+  return lineas.filter((l, indice) => lineas.findIndex((otra) => otra.id === l.id) === indice);
+}
+
+/** El token del enlace para opinar sobre una compra: uno por compra, lo genera la base la primera vez. */
+async function tokenParaOpinar(orderId: number): Promise<string> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.from("opiniones_pedidas").upsert({ order_id: orderId }, { onConflict: "order_id", ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
+  const { data, error: errorAlLeer } = await supabase.from("opiniones_pedidas").select("token").eq("order_id", orderId).maybeSingle();
+  if (errorAlLeer) throw new Error(errorAlLeer.message);
+  const token = (data as { token: string } | null)?.token ?? "";
+  if (!/^[0-9a-f]{48}$/.test(token)) throw new Error("No se pudo preparar el enlace para opinar.");
+  return token;
+}
+
+interface OpinionParaAvisar {
+  product_id: number | null;
+  producto_nombre: string | null;
+  estado: string;
+  motivo: string | null;
+  respuesta: string | null;
+}
+
+/** La opinión, solo si es de esa compra: un id de otra compra no le manda a nadie un mail ajeno. */
+async function leerOpinionParaAvisar(opinionId: number, orderId: number): Promise<OpinionParaAvisar | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("opiniones")
+    .select("product_id, producto_nombre, estado, motivo, respuesta")
+    .eq("id", opinionId)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as OpinionParaAvisar | null;
+}
+
+/**
+ * Dónde se ve publicada una opinión: en la ficha del producto, si sigue publicado, o en las opiniones de la tienda.
+ * Un producto que ya no está en la tienda no tiene dónde mostrarla: va a las opiniones de la tienda.
+ */
+async function enlaceDeLaOpinion(base: string, productId: number | null): Promise<string> {
+  if (productId === null) return `${base}/opiniones`;
+  const { data, error } = await getSupabaseAdmin().from("tienda_productos").select("slug, categoria_slug").eq("id", productId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const producto = data as { slug: string | null; categoria_slug: string | null } | null;
+  return producto?.slug ? `${base}/${producto.categoria_slug || "productos"}/${producto.slug}#opiniones` : `${base}/opiniones`;
+}
+
+/** De qué es la opinión, para el mail: null si es sobre la tienda. */
+const sobreDeLaOpinion = (opinion: OpinionParaAvisar): string | null =>
+  opinion.product_id === null ? null : opinion.producto_nombre?.trim() || "el producto que compraste";
 
 /**
  * Manda el aviso después de responder: quien lo pide no espera al servidor de correo, que tarda varios segundos.
@@ -166,6 +271,29 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
       const { data: freno, error: errorDelFreno } = await supabase.rpc("recordatorio_freno", { p_order_id: pedido.id });
       if (errorDelFreno) throw new Error(errorDelFreno.message);
       if (typeof freno === "string") return { enviado: false, motivo: MOTIVO_DEL_FRENO[freno] ?? "Ese recordatorio no corresponde ahora." };
+    }
+
+    // Lo que necesitan los avisos de opiniones se prepara antes de anotarlos: si algo falla o ya no corresponde, el
+    // aviso no queda anotado y se puede volver a intentar.
+    let paraOpinar: { token: string; productos: Array<{ id: number; nombre: string }> } | null = null;
+    let opinion: { leida: OpinionParaAvisar; enlace: string } | null = null;
+    if (tipo === "opinion") {
+      // Entre que la base lo eligió y ahora la compra pudo reintegrarse, tener un arrepentimiento o la persona pudo
+      // pedir que no le escribamos más.
+      const { data: freno, error: errorDelFreno } = await supabase.rpc("opinion_freno", { p_order_id: pedido.id });
+      if (errorDelFreno) throw new Error(errorDelFreno.message);
+      if (typeof freno === "string") return { enviado: false, motivo: MOTIVO_DEL_FRENO_DE_OPINION[freno] ?? "Ese pedido de opinión no corresponde ahora." };
+      paraOpinar = { token: await tokenParaOpinar(pedido.id), productos: await productosDeLaCompra(pedido.id) };
+    } else if (tipo === "opinion_respondida" || tipo === "opinion_oculta") {
+      if (!extra.opinionId) return { enviado: false, motivo: "Falta la opinión." };
+      const leida = await leerOpinionParaAvisar(extra.opinionId, pedido.id);
+      if (!leida) return { enviado: false, motivo: "No encontramos esa opinión." };
+      // El aviso sale después de responder: si en el medio el panel la volvió a cambiar, ya no corresponde.
+      if (tipo === "opinion_respondida" && (leida.estado !== "publicada" || !leida.respuesta)) {
+        return { enviado: false, motivo: "La opinión no está publicada con una respuesta." };
+      }
+      if (tipo === "opinion_oculta" && leida.estado !== "oculta") return { enviado: false, motivo: "La opinión ya no está oculta." };
+      opinion = { leida, enlace: tipo === "opinion_respondida" ? await enlaceDeLaOpinion(sitioPublico(), leida.product_id) : "" };
     }
 
     // Reenvío pedido desde el panel: se saca la anotación anterior para que el mismo aviso pueda salir otra vez.
@@ -280,6 +408,41 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
       }
       case "vencida":
         html = compraVencidaHTML({ numero: pedido.order_number, nombre, lineas: lineasDe(pedido), enlace });
+        break;
+      case "opinion": {
+        if (!paraOpinar) throw new Error("Falta preparar el pedido de opinión.");
+        // En el enlace va el token de la opinión y no el de la compra (token_acceso): con este solo se puede opinar.
+        const enlaceParaOpinar = `${base}/opinar?t=${paraOpinar.token}`;
+        html = pedirOpinionHTML({
+          nombre: pedido.comprador_nombre,
+          numero: pedido.order_number,
+          enlace: enlaceParaOpinar,
+          productos: paraOpinar.productos.slice(0, PRODUCTOS_EN_EL_PEDIDO_DE_OPINION),
+          masProductos: Math.max(0, paraOpinar.productos.length - PRODUCTOS_EN_EL_PEDIDO_DE_OPINION),
+          enlaceParaFrenar: `${enlaceParaOpinar}&frenar=1`,
+        });
+        break;
+      }
+      case "opinion_respondida": {
+        const respuesta = opinion?.leida.respuesta;
+        if (!opinion || !respuesta) throw new Error("Falta la respuesta de la opinión.");
+        html = opinionRespondidaHTML({
+          nombre: pedido.comprador_nombre,
+          numero: pedido.order_number,
+          sobre: sobreDeLaOpinion(opinion.leida),
+          respuesta,
+          enlace: opinion.enlace,
+        });
+        break;
+      }
+      case "opinion_oculta":
+        if (!opinion) throw new Error("Falta la opinión.");
+        html = opinionOcultaHTML({
+          nombre: pedido.comprador_nombre,
+          numero: pedido.order_number,
+          sobre: sobreDeLaOpinion(opinion.leida),
+          motivo: TEXTO_DEL_MOTIVO_DE_OCULTAR[opinion.leida.motivo ?? "otro"] ?? TEXTO_DEL_MOTIVO_DE_OCULTAR.otro,
+        });
         break;
     }
     try {
