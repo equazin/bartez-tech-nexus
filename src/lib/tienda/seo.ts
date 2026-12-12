@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { imagenesDe, rutaDelProducto, type ProductoPublico } from "@/lib/tienda/catalogo";
+import type { OpinionesDelProducto } from "@/lib/tienda/opiniones";
 
 const NOMBRE = "Teqo";
 
@@ -77,8 +78,49 @@ export function usarDatosEstructurados(marca: string, datos: Record<string, unkn
 
 const absoluta = (url: string): string => (/^https?:\/\//i.test(url) ? url : `${SITIO}${url.startsWith("/") ? "" : "/"}${url}`);
 
-/** El producto como lo lee Google: nombre, fotos, marca y la oferta con el precio más bajo (transferencia) y el stock. */
-export function datosDelProducto(p: ProductoPublico): Record<string, unknown> {
+/** Lo que hace falta de `leerOpinionesDelProducto` para los datos estructurados. */
+type CalificacionParaGoogle = Pick<OpinionesDelProducto, "producto" | "opiniones">;
+
+/** Cuántas opiniones van en los datos estructurados: el resto lo cuenta `reviewCount`. */
+const OPINIONES_EN_LOS_DATOS = 5;
+
+const FORMATO_ISO_DEL_DIA = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+
+/** "2026-11-28", el día en la Argentina; null si la fecha no se puede leer. */
+function diaISO(fecha: string): string | null {
+  const momento = new Date(fecha);
+  return Number.isNaN(momento.getTime()) ? null : FORMATO_ISO_DEL_DIA.format(momento);
+}
+
+/**
+ * La calificación del producto para Google: el promedio y la cantidad, y las cinco opiniones más nuevas. Solo con
+ * opiniones publicadas del producto; la calificación de la tienda nunca va acá, porque no es de este producto.
+ */
+function opinionesParaGoogle(calificacion: CalificacionParaGoogle | null | undefined): Record<string, unknown> {
+  const resumen = calificacion?.producto;
+  if (!calificacion || !resumen || resumen.cantidad <= 0 || resumen.promedio === null) return {};
+  const opiniones = calificacion.opiniones.slice(0, OPINIONES_EN_LOS_DATOS).map((o) => {
+    const dia = diaISO(o.creadaEn);
+    return {
+      "@type": "Review",
+      author: { "@type": "Person", name: o.firma },
+      reviewRating: { "@type": "Rating", ratingValue: o.estrellas, bestRating: 5 },
+      ...(o.titulo ? { name: o.titulo } : {}),
+      ...(o.texto ? { reviewBody: o.texto } : {}),
+      ...(dia ? { datePublished: dia } : {}),
+    };
+  });
+  return {
+    aggregateRating: { "@type": "AggregateRating", ratingValue: resumen.promedio, reviewCount: resumen.cantidad, bestRating: 5, worstRating: 1 },
+    ...(opiniones.length > 0 ? { review: opiniones } : {}),
+  };
+}
+
+/**
+ * El producto como lo lee Google: nombre, fotos, marca, la oferta con el precio más bajo (transferencia) y el stock y,
+ * si tiene opiniones publicadas, su calificación. Sin `calificacion` queda como antes de las opiniones.
+ */
+export function datosDelProducto(p: ProductoPublico, calificacion?: CalificacionParaGoogle | null): Record<string, unknown> {
   const direccion = `${SITIO}${rutaDelProducto(p)}`;
   const imagenes = imagenesDe(p)
     .filter((url) => /^(https?:)?\//i.test(url))
@@ -105,5 +147,6 @@ export function datosDelProducto(p: ProductoPublico): Record<string, unknown> {
           },
         }
       : {}),
+    ...opinionesParaGoogle(calificacion),
   };
 }

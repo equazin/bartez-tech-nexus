@@ -56,7 +56,7 @@ const RESERVADOS = new Set([
   "checkout", "compra", "seguimiento", "arrepentimiento", "ayuda", "terminos", "privacidad", "garantias", "sistema-de-diseno",
   "quienes-somos", "nosotros", "contacto",
   "clientes", "portal", "cart", "sitemap.xml", "robots.txt", "favicon.ico", "favicon.svg", "site.webmanifest",
-  "aplicacion", "ofertas", "nuevos-ingresos", "arma-tu-pc", "comparar", "cuenta",
+  "aplicacion", "ofertas", "nuevos-ingresos", "arma-tu-pc", "comparar", "cuenta", "opinar", "opiniones",
 ]);
 // Páginas fijas con contenido público: los mismos títulos y descripciones que pone la aplicación.
 const PAGINAS_FIJAS = [
@@ -251,6 +251,30 @@ async function contenidoLegal(supabase) {
   } catch (e) {
     console.warn(`[prerender] No se pudo leer el contenido legal: ${e instanceof Error ? e.message : e}`);
     return null;
+  }
+}
+
+/**
+ * La calificación de cada producto con opiniones publicadas (solo de compras verificadas), para el JSON-LD de su ficha.
+ * Una sola consulta para todo el catálogo. Si no se puede leer (o la función todavía no existe en la base), el mapa
+ * queda vacío y las fichas salen como antes, sin calificación.
+ */
+async function calificacionesDeProductos(supabase) {
+  try {
+    const { data, error } = await supabase.rpc("tienda_calificaciones");
+    if (error) throw new Error(error.message);
+    const calificaciones = new Map();
+    for (const fila of Array.isArray(data) ? data : []) {
+      const id = Number(fila?.producto_id);
+      const promedio = Number(fila?.promedio);
+      const cantidad = Number(fila?.cantidad);
+      if (!Number.isInteger(id) || !Number.isFinite(promedio) || !Number.isInteger(cantidad) || cantidad <= 0) continue;
+      calificaciones.set(id, { promedio, cantidad });
+    }
+    return calificaciones;
+  } catch (e) {
+    console.warn(`[prerender] No se pudieron leer las calificaciones: ${e instanceof Error ? e.message : e}`);
+    return new Map();
   }
 }
 
@@ -506,6 +530,7 @@ async function main() {
     return;
   }
   const supabase = createClient(url, clave, { auth: { persistSession: false } });
+  const calificaciones = await calificacionesDeProductos(supabase);
 
   const { data: categoriasCrudas, error: errorCategorias } = await supabase.rpc("tienda_categorias");
   if (errorCategorias) throw new Error(`No se pudieron leer las categorías: ${errorCategorias.message}`);
@@ -671,6 +696,8 @@ async function main() {
     const cadena = categoria ? cadenaDe(categoria) : [];
     const descripcion = p.descripcion_corta?.trim() || `${p.nombre} con envío a domicilio y precio final con IVA incluido.`;
     const specs = Object.entries(p.specs ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number");
+    // Igual que la ficha en la aplicación (datosDelProducto): la calificación va solo si hay opiniones publicadas.
+    const calificacion = calificaciones.get(Number(p.id)) ?? null;
     const producto = {
       "@context": "https://schema.org",
       "@type": "Product",
@@ -689,6 +716,17 @@ async function main() {
               availability: p.hay_stock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
               itemCondition: "https://schema.org/NewCondition",
               seller: { "@type": "Organization", "@id": `${sitio}/#organization`, name: NOMBRE, url: sitio },
+            },
+          }
+        : {}),
+      ...(calificacion && calificacion.cantidad > 0
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: calificacion.promedio,
+              reviewCount: calificacion.cantidad,
+              bestRating: 5,
+              worstRating: 1,
             },
           }
         : {}),

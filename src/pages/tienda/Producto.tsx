@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CreditCard, Cpu, Minus, Plus, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tienda } from "@/components/tienda/Tienda";
@@ -11,6 +11,9 @@ import { PreciosDelProducto } from "@/components/tienda/Precio";
 import { SumasPuntos } from "@/components/tienda/SumasPuntos";
 import { Bloque, EncabezadoDeSeccion } from "@/components/tienda/Seccion";
 import { EstadoDeStock, GrillaProductos, agregarYAvisar, compararYAvisar } from "@/components/tienda/TarjetaProducto";
+import { CalificacionDelProducto } from "@/components/tienda/opiniones/CalificacionDelProducto";
+import { CalificacionDeLaTienda } from "@/components/tienda/opiniones/CalificacionDeLaTienda";
+import { OpinionesDelProducto } from "@/components/tienda/opiniones/OpinionesDelProducto";
 import { encontrarCategoria, imagenesDe, listarCategorias, obtenerProducto, rutaDeCategoria, type ProductoPublico } from "@/lib/tienda/catalogo";
 import { useComparador } from "@/lib/tienda/comparador";
 import { cotizarEnvio, resumenDelEnvio, type CotizacionDeEnvio } from "@/lib/tienda/envios";
@@ -18,6 +21,7 @@ import { datosClaveConEtiqueta, esNotebook, paresDeFicha, valorDe } from "@/lib/
 import { complementosDe, parecidosA } from "@/lib/tienda/sugerencias";
 import { pasoDeCategoria } from "@/lib/tienda/armador";
 import { medirProductoVisto } from "@/lib/tienda/medicion";
+import { leerOpinionesDelProducto, type OpinionesDelProducto as DatosDeOpiniones } from "@/lib/tienda/opiniones";
 import { ETIQUETA_DE_PRUEBA, datosDelProducto, usarDatosEstructurados, usarNoIndexar, usarSeo } from "@/lib/tienda/seo";
 import { cn } from "@/lib/utils";
 
@@ -220,9 +224,41 @@ export default function Producto() {
     };
   }, [producto]);
 
+  // Las opiniones publicadas llegan aparte: si no se pueden leer, la ficha se muestra igual, sin opiniones. Se guardan
+  // con el id del producto para que, al pasar de una ficha a otra, no se vean un instante las del producto anterior.
+  const [opinionesLeidas, setOpinionesLeidas] = useState<{ productoId: number; datos: DatosDeOpiniones } | null>(null);
+  const productoId = producto?.id ?? null;
+  useEffect(() => {
+    if (productoId === null) return;
+    let cancelado = false;
+    leerOpinionesDelProducto(productoId)
+      .then((leidas) => {
+        if (!cancelado) setOpinionesLeidas({ productoId, datos: leidas });
+      })
+      .catch(() => {
+        if (!cancelado) setOpinionesLeidas(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [productoId]);
+  const opiniones = opinionesLeidas !== null && opinionesLeidas.productoId === productoId ? opinionesLeidas.datos : null;
+  // Con opiniones publicadas del producto: su calificación bajo el título y la sección Opiniones. Sin ninguna, la de la
+  // tienda en una línea debajo de las garantías (si la tienda ya tiene las suficientes).
+  const conOpiniones = opiniones !== null && opiniones.producto.cantidad > 0 && opiniones.opiniones.length > 0 ? opiniones : null;
+
+  // El mail «Ver tu opinión publicada» (api/_shared/avisos.ts) abre la ficha en #opiniones. Esa sección aparece recién
+  // cuando llegan las opiniones, después que el producto: Tienda ya buscó esa parte de la página al entrar y no la
+  // encontró. Se la lleva a la vista cuando aparece.
+  const { hash } = useLocation();
+  const haySeccionDeOpiniones = conOpiniones !== null;
+  useEffect(() => {
+    if (haySeccionDeOpiniones && hash === "#opiniones") document.getElementById("opiniones")?.scrollIntoView({ behavior: "instant" });
+  }, [haySeccionDeOpiniones, hash]);
+
   usarSeo(producto?.nombre ?? null, producto?.descripcion_corta ?? (producto ? `${producto.nombre} con envío a domicilio y precio final con IVA incluido.` : null));
-  // Precio y stock del momento para Google: los del prerender son los del último despliegue.
-  usarDatosEstructurados("producto", producto ? datosDelProducto(producto) : null);
+  // Precio, stock y opiniones del momento para Google: los del prerender son los del último despliegue.
+  usarDatosEstructurados("producto", producto ? datosDelProducto(producto, opiniones) : null);
   usarNoIndexar(Boolean(producto?.tags?.includes(ETIQUETA_DE_PRUEBA)));
 
   if (cargando) {
@@ -263,6 +299,7 @@ export default function Producto() {
   const secciones = [
     { id: "especificaciones", nombre: "Especificaciones", hay: paresDeFicha(producto).length > 0 },
     { id: "descripcion", nombre: "Descripción", hay: descripcion.length > 0 },
+    { id: "opiniones", nombre: "Opiniones", hay: conOpiniones !== null },
     { id: "envio-y-garantia", nombre: "Envío y garantía", hay: true },
   ].filter((s) => s.hay);
 
@@ -296,6 +333,7 @@ export default function Producto() {
             <div className="flex flex-col gap-1">
               <h1 className="text-[26px] font-bold leading-tight md:text-[30px]">{producto.nombre}</h1>
               {producto.sku && <p className="text-[13px] text-muted-foreground">Código {producto.sku}</p>}
+              {conOpiniones && <CalificacionDelProducto resumen={conOpiniones.producto} />}
             </div>
             {producto.descripcion_corta && <p className="text-base leading-relaxed text-muted-foreground">{producto.descripcion_corta}</p>}
 
@@ -343,6 +381,7 @@ export default function Producto() {
               </li>
               {esNotebook(producto.categoria_slug) && <li className="pl-[30px]">Configuración de fábrica: sin ampliaciones de memoria ni de disco.</li>}
             </ul>
+            {opiniones && opiniones.producto.cantidad === 0 && <CalificacionDeLaTienda resumen={opiniones.tienda} />}
           </div>
         </section>
 
@@ -368,6 +407,8 @@ export default function Producto() {
             </div>
           </section>
         )}
+
+        {conOpiniones && <OpinionesDelProducto key={producto.id} opiniones={conOpiniones} />}
 
         <section id="envio-y-garantia" className="grid grid-cols-1 scroll-mt-6 gap-4 md:grid-cols-3">
           <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5">

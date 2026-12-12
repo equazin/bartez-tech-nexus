@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, type DependencyList } from "react";
 import { Tienda } from "@/components/tienda/Tienda";
 import { AccesosDeLaPortada, SeccionDelInicioVista } from "@/components/tienda/SeccionesDelInicio";
+import { OpinionesDeLaTiendaInicio } from "@/components/tienda/opiniones/OpinionesDeLaTiendaInicio";
 import { fotosPorCategoria, listarCategorias } from "@/lib/tienda/catalogo";
 import { recordarSecciones, seccionesConocidas, sonIguales } from "@/lib/tienda/datosDelInicio";
 import { useEsCelular } from "@/lib/tienda/pantalla";
@@ -78,6 +79,8 @@ export default function Inicio() {
             {esCelular && indice === accesosDespuesDe && <AccesosDeLaPortada raices={raices} fotos={fotos} aparte />}
           </Fragment>
         ))}
+        {/* Fija al final, fuera de las secciones del panel: aparece sola cuando la tienda tiene opiniones suficientes. */}
+        <OpinionesDeLaTiendaInicio />
       </div>
     </Tienda>
   );
