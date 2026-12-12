@@ -22,6 +22,7 @@ const EnviosTab = lazy(() => import("@/components/admin/EnviosTab").then((m) => 
 const PagosTab = lazy(() => import("@/components/admin/PagosTab").then((m) => ({ default: m.PagosTab })));
 const TransferenciaTab = lazy(() => import("@/components/admin/TransferenciaTab").then((m) => ({ default: m.TransferenciaTab })));
 const SinTerminarTab = lazy(() => import("@/components/admin/SinTerminarTab").then((m) => ({ default: m.SinTerminarTab })));
+const OpinionesTab = lazy(() => import("@/components/admin/OpinionesTab").then((m) => ({ default: m.OpinionesTab })));
 const ArrepentimientosTab = lazy(() => import("@/components/admin/ArrepentimientosTab").then((m) => ({ default: m.ArrepentimientosTab })));
 const SeccionesInicioTab = lazy(() => import("@/components/admin/SeccionesInicioTab").then((m) => ({ default: m.SeccionesInicioTab })));
 const PortadaTab = lazy(() => import("@/components/admin/PortadaTab").then((m) => ({ default: m.PortadaTab })));
@@ -90,6 +91,8 @@ export interface AdminCommercialTabsProps {
   isAdmin: boolean;
   /** Abre una compra en Pedidos. */
   onVerCompra: (idDeLaCompra: number) => void;
+  /** Ventas › Opiniones publicó, ocultó o volvió a revisar una: el número del menú se vuelve a leer. */
+  onOpinionesCambiaron?: () => void;
 }
 
 /**
@@ -113,6 +116,7 @@ export function AdminCommercialTabs({
   onProductsRefresh,
   isAdmin,
   onVerCompra,
+  onOpinionesCambiaron,
 }: AdminCommercialTabsProps) {
   const dk = (d: string, l: string) => (isDark ? d : l);
   const clientRows = clients.map((client) => ({
@@ -193,6 +197,10 @@ export function AdminCommercialTabs({
 
       <KeepAliveTab active={activeTab === "sin_terminar"} id="sin_terminar">
         <SinTerminarTab isAdmin={isAdmin} onVerCompra={onVerCompra} />
+      </KeepAliveTab>
+
+      <KeepAliveTab active={activeTab === "opiniones"} id="opiniones">
+        <OpinionesTab isAdmin={isAdmin} onVerCompra={onVerCompra} onCambio={onOpinionesCambiaron} />
       </KeepAliveTab>
 
       <KeepAliveTab active={activeTab === "transferencia"} id="transferencia">

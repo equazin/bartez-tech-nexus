@@ -52,6 +52,7 @@ import { useAppTheme } from "@/hooks/useAppTheme";
 import { EmailNotificationService } from "@/lib/api/emailNotifications";
 import { patchOrder } from "@/lib/api/ordersApi";
 import { seguirMail } from "@/lib/api/mailsDelPanel";
+import { contarOpinionesParaRevisar } from "@/lib/api/opiniones";
 
 // Lazy loaded tabs
 const SalesDashboard = lazy(() => import("@/components/admin/SalesDashboard").then(m => ({ default: m.SalesDashboard })));
@@ -411,7 +412,7 @@ const Admin = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>(() => TAB_TO_MODULE[getInitialAdminTab()] ?? "top");
   const [crmSelectedClientId, setCrmSelectedClientId] = useState<string | null>(null);
 
-  /** Desde Compradores y Sin terminar: abre la compra en Pedidos. Si la lista de pedidos todavía no la trae, queda en Pedidos. */
+  /** Desde Compradores, Sin terminar y Opiniones: abre la compra en Pedidos. Si la lista de pedidos todavía no la trae, queda en Pedidos. */
   function verCompraEnPedidos(idDeLaCompra: number) {
     const compra = orders.find((o) => String(o.id) === String(idDeLaCompra));
     if (compra) setSelectedOrder(compra);
@@ -928,6 +929,31 @@ const Admin = () => {
     fetchQuoteSearchItems();
     fetchPaymentSearchItems();
     preloadCommonAdminTabs();
+  }, []);
+
+  // El número de Ventas › Opiniones en el menú: se lee al entrar, al volver a la pestaña del navegador y cuando la
+  // pantalla de opiniones publica u oculta una. El portal mayorista no tiene opiniones.
+  const [opinionesParaRevisar, setOpinionesParaRevisar] = useState(0);
+  function actualizarOpinionesParaRevisar() {
+    if (MODO_TIENDA === "consumidor") void contarOpinionesParaRevisar().then(setOpinionesParaRevisar);
+  }
+  useEffect(() => {
+    if (MODO_TIENDA !== "consumidor") return;
+    let vigente = true;
+    const leer = () => {
+      void contarOpinionesParaRevisar().then((cantidad) => {
+        if (vigente) setOpinionesParaRevisar(cantidad);
+      });
+    };
+    const alVolver = () => {
+      if (document.visibilityState === "visible") leer();
+    };
+    leer();
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      vigente = false;
+      document.removeEventListener("visibilitychange", alVolver);
+    };
   }, []);
 
   useAdminRealtimeAlerts({
@@ -1742,6 +1768,7 @@ async function handleCreateSeller() {
     exception_inbox: exceptionQueueCount || undefined,
     clients:   customerProfiles.length || undefined,
     reports:   lowStockCount   || undefined,
+    opiniones: opinionesParaRevisar || undefined,
   };
 
   async function handleExportAdminCatalogPdf() {
@@ -3217,6 +3244,7 @@ async function handleCreateSeller() {
           onProductsRefresh={fetchProducts}
           isAdmin={Boolean(isAdmin)}
           onVerCompra={verCompraEnPedidos}
+          onOpinionesCambiaron={actualizarOpinionesParaRevisar}
         />
       </ErrorBoundary>
 

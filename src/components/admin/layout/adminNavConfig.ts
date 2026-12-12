@@ -3,7 +3,7 @@ import {
   ClipboardList, Layers, CheckCircle2, MessageSquare, Users, UserPlus,
   CreditCard, Bell, FileText, BarChart2, Building2, Bookmark, Wifi,
   ShieldCheck, ShieldAlert, History, ShoppingBag, ShoppingCart, RotateCcw, Handshake, LifeBuoy,
-  Ticket, Globe, Activity, Megaphone, PackagePlus, Cpu, Monitor, Wrench, type LucideIcon,
+  Ticket, Globe, Activity, Megaphone, PackagePlus, Cpu, Monitor, Wrench, Star, type LucideIcon,
 } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -11,7 +11,7 @@ import {
 export type Tab =
   | "dashboard"
   | "products" | "imports" | "categories" | "images" | "opportunities" | "pos" | "bundles"
-  | "orders" | "kanban" | "sin_terminar" | "approvals" | "quotes_admin" | "registration_requests" | "exception_inbox"
+  | "orders" | "kanban" | "sin_terminar" | "opiniones" | "approvals" | "quotes_admin" | "registration_requests" | "exception_inbox"
   | "seller_mode" | "seller_management" | "seller_portfolio" | "seller_targets" | "seller_activity"
   | "clients" | "users_permissions" | "credit" | "business_alerts" | "documents" | "support"
   | "invoices" | "reports"
@@ -80,6 +80,7 @@ const NAV_MODULES_COMPLETOS: NavModule[] = [
       { id: "kanban",       label: "Kanban",       icon: Layers,        manageOrders: true },
       { id: "pagos",        label: "Pagos",        icon: CreditCard,    manageOrders: true },
       { id: "sin_terminar", label: "Sin terminar", icon: ShoppingCart,  manageOrders: true },
+      { id: "opiniones",    label: "Opiniones",    icon: Star,          manageOrders: true },
       { id: "approvals",    label: "Aprobaciones", icon: CheckCircle2,  manageOrders: true },
     ],
   },
@@ -187,6 +188,12 @@ const TABS_MAYORISTAS = new Set<Tab>([
 ]);
 
 /**
+ * Al revés que TABS_MAYORISTAS: lo que solo existe en la tienda y el portal mayorista no muestra. Las opiniones son
+ * de compras verificadas de la tienda (se piden por mail a quien recibió su compra).
+ */
+const TABS_DE_LA_TIENDA = new Set<Tab>(["opiniones"]);
+
+/**
  * Lo que cambia de nombre en la tienda: no hay clientes mayoristas con ficha, así que la pestaña de clientes muestra
  * a quienes compraron (la pantalla Compradores).
  */
@@ -197,7 +204,7 @@ const NOMBRES_EN_LA_TIENDA: { modulos: Partial<Record<ModuleId, string>>; pestan
 
 export const NAV_MODULES: NavModule[] =
   MODO_TIENDA === "mayorista"
-    ? NAV_MODULES_COMPLETOS
+    ? NAV_MODULES_COMPLETOS.map((modulo) => ({ ...modulo, items: modulo.items.filter((item) => !TABS_DE_LA_TIENDA.has(item.id)) }))
     : NAV_MODULES_COMPLETOS.map((modulo) => ({
         ...modulo,
         label: NOMBRES_EN_LA_TIENDA.modulos[modulo.id] ?? modulo.label,

@@ -82,6 +82,9 @@ export const NOMBRE_DEL_MAIL: Record<string, string> = {
   reintegrado: "Reintegro",
   falta_pagar: "Falta el pago",
   vencida: "Venció la compra",
+  opinion: "Pedido de opinión",
+  opinion_respondida: "Respuesta a su opinión",
+  opinion_oculta: "Opinión no publicada",
 };
 
 export const ubicacionDe = (envio: UltimoEnvio | null): string => [envio?.localidad, envio?.provincia].filter(Boolean).join(", ");

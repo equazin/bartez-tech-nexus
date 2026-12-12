@@ -1,4 +1,4 @@
-import { AlertTriangle, Banknote, FileText, FlaskConical, Package, PackageCheck, RotateCcw, ShoppingCart, Tag, Truck, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Banknote, FileText, FlaskConical, Package, PackageCheck, RotateCcw, ShoppingCart, Star, Tag, Truck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tab } from "@/components/admin/layout/adminNavConfig";
@@ -34,7 +34,7 @@ function desdeCuando(inicio: string, fecha: string | null, ahora: Date): string 
   return hace ? `${inicio} ${hace}.` : "";
 }
 
-function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | null, ahora: Date): Pendiente[] {
+function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | null, ahora: Date, opinionesParaRevisar = 0): Pendiente[] {
   const pendientes: Pendiente[] = [];
   const { esperandoTransferencia, pagados, enPreparacion, enCaminoSinAviso, vencidasHacePoco, sinFactura } = enCurso;
 
@@ -108,6 +108,17 @@ function armarPendientes(enCurso: PedidosEnCurso, resumen: ResumenDelTablero | n
       boton: "Ir a Pagos",
     });
   }
+  // Las opiniones no vienen del resumen del tablero: el número lo lee el tablero aparte, así que va antes del corte.
+  if (opinionesParaRevisar > 0) {
+    pendientes.push({
+      clave: "opiniones",
+      icono: Star,
+      titulo: contar(opinionesParaRevisar, "opinión para revisar", "opiniones para revisar"),
+      detalle: "Esperan que las publiques u ocultes.",
+      destino: "opiniones",
+      boton: "Ver",
+    });
+  }
   if (!resumen) return pendientes;
 
   if (resumen.arrepentimientosAbiertos > 0) {
@@ -177,14 +188,17 @@ export function ParaHacer({
   ahora,
   onIr,
   className,
+  opinionesParaRevisar = 0,
 }: {
   enCurso: PedidosEnCurso;
   resumen: ResumenDelTablero | null;
   ahora: Date;
   onIr: (tab: Tab) => void;
   className?: string;
+  /** Opiniones de compras que esperan que se publiquen u oculten. */
+  opinionesParaRevisar?: number;
 }) {
-  const pendientes = armarPendientes(enCurso, resumen, ahora);
+  const pendientes = armarPendientes(enCurso, resumen, ahora, opinionesParaRevisar);
   return (
     <Tarjeta titulo="Para hacer" detalle={pendientes.length > 0 ? "Lo que está esperando una acción." : undefined} className={className}>
       {pendientes.length === 0 ? (
