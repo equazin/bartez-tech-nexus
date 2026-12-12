@@ -18,7 +18,7 @@ const DEFAULT_SEO: RouteSeoConfig = {
 };
 
 /** Páginas de la tienda que son de cada comprador: nunca se indexan. */
-const PRIVADAS_DE_LA_TIENDA = ["/carrito", "/checkout", "/cuenta", "/seguimiento", "/comparar", "/compra"];
+const PRIVADAS_DE_LA_TIENDA = ["/carrito", "/checkout", "/cuenta", "/seguimiento", "/comparar", "/compra", "/opinar"];
 
 const sinBarraFinal = (ruta: string): string => (ruta.length > 1 ? ruta.replace(/\/+$/, "") || "/" : "/");
 

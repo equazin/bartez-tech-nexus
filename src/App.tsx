@@ -27,6 +27,8 @@ const Compra = lazy(() => import("./pages/tienda/Compra"));
 const Cuenta = lazy(() => import("./pages/tienda/Cuenta"));
 const Seguimiento = lazy(() => import("./pages/tienda/Seguimiento"));
 const Arrepentimiento = lazy(() => import("./pages/tienda/Arrepentimiento"));
+const Opinar = lazy(() => import("./pages/tienda/Opinar"));
+const Opiniones = lazy(() => import("./pages/tienda/Opiniones"));
 const Ayuda = lazy(() => import("./pages/tienda/Ayuda"));
 const QuienesSomos = lazy(() => import("./pages/tienda/QuienesSomos"));
 const TextoLegal = lazy(() => import("./pages/tienda/TextoLegal"));
@@ -130,6 +132,9 @@ const App = () => (
                       <Route path="/cuenta" element={<Cuenta />} />
                       <Route path="/seguimiento" element={<Seguimiento />} />
                       <Route path="/arrepentimiento" element={<Arrepentimiento />} />
+                      {/* Antes de /:categoria, que si no se las queda: el formulario del mail y las opiniones de la tienda. */}
+                      <Route path="/opinar" element={<Opinar />} />
+                      <Route path="/opiniones" element={<Opiniones />} />
                       <Route path="/ayuda" element={<Ayuda />} />
                       <Route path="/quienes-somos" element={<QuienesSomos />} />
                       {/* Las dos direcciones que la gente prueba a mano: llevan a la página y a la sección que las reemplazan. */}

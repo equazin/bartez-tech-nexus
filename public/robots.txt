@@ -12,5 +12,6 @@ Disallow: /compra
 Disallow: /cuenta
 Disallow: /seguimiento
 Disallow: /arrepentimiento
+Disallow: /opinar
 
 Sitemap: https://teqo.com.ar/sitemap.xml
