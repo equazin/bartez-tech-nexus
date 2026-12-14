@@ -59,7 +59,8 @@ export function TarjetaDeOpinion({ opinion, mostrarCompro = false, variante = "l
 
   if (variante === "carrusel") {
     return (
-      <article className={cn("flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5", className)}>
+      // min-w-0: sin eso, el nombre largo de "Compró" (que se corta con …) ensancha la tarjeta más allá del carrusel.
+      <article className={cn("flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-card p-5", className)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Estrellas valor={opinion.estrellas} className="text-base" />
           {fecha && <span className="text-[13px] text-muted-foreground">{fecha}</span>}
