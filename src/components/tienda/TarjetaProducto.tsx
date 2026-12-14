@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agregarAlCarrito } from "@/lib/tienda/carrito";
+import { abrirAvisoDelCarrito, type ProductoAgregado } from "@/lib/tienda/avisoDelCarrito";
 import { descuentoDe, imagenPrincipal, rutaDelProducto, type ProductoPublico } from "@/lib/tienda/catalogo";
 import { alternarComparacion, useComparador } from "@/lib/tienda/comparador";
 import { datosClave } from "@/lib/tienda/ficha";
@@ -27,13 +28,18 @@ export function EstadoDeStock({ producto, className }: { producto: Pick<Producto
   );
 }
 
-export function agregarYAvisar(
-  producto: Pick<ProductoPublico, "id" | "slug" | "nombre"> & Partial<Pick<ProductoPublico, "sku" | "marca" | "categoria_nombre" | "precio_final_ars">>,
-  cantidad = 1,
-) {
+type ProductoParaAgregar = ProductoAgregado & Partial<Pick<ProductoPublico, "sku" | "categoria_nombre" | "precio_final_ars">>;
+
+/** Suma el producto al carrito y lo mide, sin abrir nada: para "Comprar ahora", que va derecho al carrito. */
+export function agregarSinAviso(producto: ProductoParaAgregar, cantidad = 1) {
   agregarAlCarrito(producto.id, producto.slug, cantidad);
   medirAgregadoAlCarrito(producto, cantidad);
-  toast.success("Agregado al carrito", { description: producto.nombre });
+}
+
+/** Suma el producto al carrito y abre el carrito lateral con el total y lo que va bien con él. */
+export function agregarYAvisar(producto: ProductoParaAgregar, cantidad = 1) {
+  agregarSinAviso(producto, cantidad);
+  abrirAvisoDelCarrito(producto, cantidad);
 }
 
 export function compararYAvisar(producto: ProductoPublico) {
