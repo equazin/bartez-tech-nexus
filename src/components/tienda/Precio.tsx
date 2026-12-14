@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { PrecioPorMedio, ProductoPublico } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
-import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, nombreCortoDeMedio, preciosDe, valorDeLaCuota } from "@/lib/tienda/precios";
+import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, medioEnFrase, nombreCortoDeMedio, preciosDe, valorDeLaCuota } from "@/lib/tienda/precios";
 import { cn } from "@/lib/utils";
 
 /**
@@ -120,7 +120,7 @@ export function partesDelPrecioDeTarjeta(producto: ProductoConPrecios): ReactEle
           </span>
         )}
       </span>
-      <span className="text-xs font-semibold text-background/80">{varios ? `con ${nombreCortoDeMedio(principal).toLowerCase()}` : "Precio final con IVA"}</span>
+      <span className="text-xs font-semibold text-background/80">{varios ? `con ${medioEnFrase(principal)}` : "Precio final con IVA"}</span>
     </div>,
     enCuotas?.precio ? (
       <span key="cuotas" className="mt-1.5">

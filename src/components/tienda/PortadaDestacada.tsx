@@ -9,7 +9,7 @@ import { formatearPesos } from "@/lib/tienda/dinero";
 import { listarPcArmadas, type PcArmadaPublica } from "@/lib/tienda/pcArmadas";
 import { portadasConocidas, recordarPortadas, sonIguales } from "@/lib/tienda/datosDelInicio";
 import { esFondoDeImagen, esImagenSubida, listarPortadasVigentes, type PortadaPublica } from "@/lib/tienda/portadas";
-import { nombreCortoDeMedio, precioConMedio, preciosDe } from "@/lib/tienda/precios";
+import { medioEnFrase, nombreCortoDeMedio, precioConMedio, preciosDe } from "@/lib/tienda/precios";
 import { useServicios } from "@/lib/tienda/servicios";
 import { cn } from "@/lib/utils";
 
@@ -194,7 +194,7 @@ export function PcDePortada({ armadaId = null, enlazar = true }: { armadaId?: st
           <div className="flex flex-col gap-0.5">
             <span className="text-[34px] font-extrabold tabular-nums tracking-[-0.02em]">
               {formatearPesos(totales[0].total)}{" "}
-              <span className="text-[15px] font-medium tracking-normal opacity-80">con {nombreCortoDeMedio(totales[0].medio).toLowerCase()}</span>
+              <span className="text-[15px] font-medium tracking-normal opacity-80">con {medioEnFrase(totales[0].medio)}</span>
             </span>
             {totales[1] && (
               <span className="text-sm tabular-nums opacity-80">

@@ -37,6 +37,12 @@ export function nombreCortoDeMedio(medio: Pick<PrecioPorMedio, "id" | "nombre">)
   return NOMBRES_CORTOS[medio.id] ?? medio.nombre;
 }
 
+/** El nombre del medio dentro de una frase ("con transferencia", "con Mercado Pago"): las marcas siguen con mayúscula. */
+export function medioEnFrase(medio: Pick<PrecioPorMedio, "id" | "nombre">): string {
+  const nombre = nombreCortoDeMedio(medio);
+  return medio.id === "transferencia" ? nombre.toLowerCase() : nombre;
+}
+
 type ConPrecios = Pick<ProductoPublico, "precio_final_ars" | "precios_por_medio">;
 
 /** Los precios por medio, del más barato al más caro. Sin datos de medios, el precio final solo. */

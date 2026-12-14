@@ -5,6 +5,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { rpc: vi.fn(), from: vi.fn() } }))
 
 import { PreciosDelProducto, ahorroEnPorcentaje, partesDelPrecioDeTarjeta } from "@/components/tienda/Precio";
 import { esSeccionDeCategoria } from "@/components/tienda/SeccionesDelInicio";
+import { medioEnFrase } from "@/lib/tienda/precios";
 import type { SeccionDelInicio } from "@/lib/tienda/seccionesInicio";
 
 const transferencia = { id: "transferencia", nombre: "Transferencia bancaria", precio: 120000 };
@@ -29,6 +30,12 @@ describe("precio de la tarjeta (variante C)", () => {
     expect(screen.getByText("−7 %")).toBeInTheDocument();
     expect(screen.getByText(/7 % menos que con/)).toBeInTheDocument();
     expect(screen.getByText("con transferencia")).toBeInTheDocument();
+  });
+
+  it("deja las marcas con mayúscula dentro de la frase", () => {
+    expect(medioEnFrase(transferencia)).toBe("transferencia");
+    expect(medioEnFrase(mercadoPago)).toBe("Mercado Pago");
+    expect(medioEnFrase({ id: "mercadopago_cuotas", nombre: "Mercado Pago en cuotas" })).toBe("3 cuotas sin interés");
   });
 });
 

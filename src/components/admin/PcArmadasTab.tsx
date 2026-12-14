@@ -11,7 +11,7 @@ import { imagenPrincipal, type ProductoPublico } from "@/lib/tienda/catalogo";
 import { agruparPorPaso, listarComponentes, seleccionDe } from "@/lib/tienda/componentes";
 import { formatearPesos } from "@/lib/tienda/dinero";
 import { piezasValidas } from "@/lib/tienda/pcArmadas";
-import { nombreCortoDeMedio, precioConMedio, preciosDe } from "@/lib/tienda/precios";
+import { medioEnFrase, precioConMedio, preciosDe } from "@/lib/tienda/precios";
 import { cn } from "@/lib/utils";
 
 /**
@@ -421,7 +421,7 @@ export function PcArmadasTab() {
                 {totales.length === 0 && <p className="text-[13px] text-muted-foreground">Elegí piezas para ver el precio.</p>}
                 {totales.map(({ medio, total }, i) => (
                   <div key={medio.id} className="flex items-baseline justify-between gap-3">
-                    <span className={cn("text-sm", i > 0 && "text-muted-foreground")}>Con {nombreCortoDeMedio(medio).toLowerCase()}</span>
+                    <span className={cn("text-sm", i > 0 && "text-muted-foreground")}>Con {medioEnFrase(medio)}</span>
                     <span className={cn("font-bold tabular-nums", i === 0 ? "text-xl" : "text-sm")}>{formatearPesos(total)}</span>
                   </div>
                 ))}

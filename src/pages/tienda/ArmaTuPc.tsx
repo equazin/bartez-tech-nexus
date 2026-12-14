@@ -36,7 +36,7 @@ import { agruparPorPaso, listarComponentes, seleccionDe } from "@/lib/tienda/com
 import { formatearPesos } from "@/lib/tienda/dinero";
 import { datosClave } from "@/lib/tienda/ficha";
 import { listarPcArmadas, type PcArmadaPublica } from "@/lib/tienda/pcArmadas";
-import { nombreCortoDeMedio, precioConMedio, preciosDe } from "@/lib/tienda/precios";
+import { medioEnFrase, nombreCortoDeMedio, precioConMedio, preciosDe } from "@/lib/tienda/precios";
 import { usarSeo } from "@/lib/tienda/seo";
 import { useServicios } from "@/lib/tienda/servicios";
 import { cn } from "@/lib/utils";
@@ -546,7 +546,7 @@ export default function ArmaTuPc() {
               />
               <div className="flex flex-col gap-1 rounded-2xl border border-input bg-card px-4 py-3.5">
                 <span className="font-display text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                  {totales[0] ? `Con ${nombreCortoDeMedio(totales[0].medio).toLowerCase()}` : "Total"}
+                  {totales[0] ? `Con ${medioEnFrase(totales[0].medio)}` : "Total"}
                 </span>
                 <span className="text-2xl font-bold tabular-nums">{formatearPesos(totales[0]?.total ?? 0)}</span>
                 <span className="text-[13px] tabular-nums text-muted-foreground">
@@ -596,7 +596,7 @@ export default function ArmaTuPc() {
 
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-4">
                   <span className="flex flex-col gap-0.5">
-                    <span className="text-[13px] text-muted-foreground">{totales[0] ? `Total con ${nombreCortoDeMedio(totales[0].medio).toLowerCase()}` : "Total"}</span>
+                    <span className="text-[13px] text-muted-foreground">{totales[0] ? `Total con ${medioEnFrase(totales[0].medio)}` : "Total"}</span>
                     <span className="text-[26px] font-bold tabular-nums">{formatearPesos(totales[0]?.total ?? 0)}</span>
                     <span className="text-[13px] text-muted-foreground">
                       {totales[1] ? `${formatearPesos(totales[1].total)} con ${nombreCortoDeMedio(totales[1].medio)} · ` : ""}
@@ -648,7 +648,7 @@ export default function ArmaTuPc() {
                     <div className="flex flex-col gap-1 border-t border-border pt-3">
                       {totales.map(({ medio, total }, i) => (
                         <div key={medio.id} className="flex items-baseline justify-between gap-3">
-                          <span className={cn(i === 0 ? "font-bold" : "text-sm text-muted-foreground")}>Con {nombreCortoDeMedio(medio).toLowerCase()}</span>
+                          <span className={cn(i === 0 ? "font-bold" : "text-sm text-muted-foreground")}>Con {medioEnFrase(medio)}</span>
                           <span className={cn("font-bold tabular-nums", i === 0 ? "text-2xl" : "text-sm")}>{formatearPesos(total)}</span>
                         </div>
                       ))}
