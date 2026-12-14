@@ -31,7 +31,7 @@ import {
   type ProductoPublico,
 } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
-import { MEDIO_CON_CUOTAS, nombreCortoDeMedio, preciosDe } from "@/lib/tienda/precios";
+import { MEDIO_CON_CUOTAS, medioEnFrase, preciosDe } from "@/lib/tienda/precios";
 import { datosClaveConEtiqueta, paresDeFicha } from "@/lib/tienda/ficha";
 import { enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { PortadaDelInicio } from "@/components/tienda/PortadaDestacada";
@@ -220,21 +220,22 @@ function QueEstasBuscando({ raices, fotos, titulo, slugs }: { raices: CategoriaP
 
   if (accesos.length === 0) return null;
 
+  // En el celular, tres por fila con la foto más chica: de a dos, las doce categorías ocupaban más de 1.300 px.
   return (
     <Bloque etiqueta="Categorías">
       <EncabezadoDeSeccion titulo={titulo} />
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-6">
         {accesos.map((c) => {
           const foto = fotos ? fotoDeCategoria(c, fotos) : null;
           return (
             <li key={c.id}>
-              <Link to={`/${c.slug}`} className="flex h-full flex-col gap-2.5 rounded-2xl border border-border bg-card p-3 transition-colors hover:border-input">
-                <span className="flex h-[120px] items-center justify-center rounded-xl bg-placa-foto">
-                  {foto && <FotoDeProducto src={foto} loading="lazy" className="max-h-[100px] max-w-[82%] object-contain mix-blend-multiply" />}
+              <Link to={`/${c.slug}`} className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-card p-2 transition-colors hover:border-input sm:gap-2.5 sm:p-3">
+                <span className="flex h-[72px] items-center justify-center rounded-xl bg-placa-foto sm:h-[120px]">
+                  {foto && <FotoDeProducto src={foto} loading="lazy" className="max-h-[60px] max-w-[82%] object-contain mix-blend-multiply sm:max-h-[100px]" />}
                 </span>
                 <span className="flex flex-col gap-0.5 px-1 pb-1">
-                  <span className="text-[15px] font-bold leading-tight">{c.nombre}</span>
-                  <span className="text-[13px] text-muted-foreground">{c.cantidad === 1 ? "1 producto" : `${c.cantidad} productos`}</span>
+                  <span className="text-[13px] font-bold leading-tight sm:text-[15px]">{c.nombre}</span>
+                  <span className="text-[11px] text-muted-foreground sm:text-[13px]">{c.cantidad === 1 ? "1 producto" : `${c.cantidad} productos`}</span>
                 </span>
               </Link>
             </li>
@@ -395,25 +396,27 @@ function ElegidoDeLaSemana({ titulo, productoId }: { titulo: string; productoId?
 
   return (
     <Bloque etiqueta={titulo}>
-      <div className="flex flex-wrap items-stretch gap-8 rounded-2xl border border-border bg-card p-6">
-        <Link to={rutaDelProducto(elegido)} className="relative flex min-h-[320px] min-w-0 flex-[1_1_340px] items-center justify-center rounded-xl bg-placa-foto">
-          <span className="absolute left-4 top-4 rounded-chip bg-primary px-3 py-1.5 font-display text-[13px] font-bold uppercase tracking-[0.08em] text-primary-foreground">
+      {/* En el celular va compacto: la foto más baja, sin la lista de puntos (los datos ya están en las etiquetas) y con
+          el precio como en las tarjetas. Desde 768 px, como siempre. */}
+      <div className="flex flex-wrap items-stretch gap-5 rounded-2xl border border-border bg-card p-4 md:gap-8 md:p-6">
+        <Link to={rutaDelProducto(elegido)} className="relative flex min-h-[210px] min-w-0 flex-[1_1_340px] items-center justify-center rounded-xl bg-placa-foto md:min-h-[320px]">
+          <span className="absolute left-3 top-3 z-[1] rounded-chip md:left-4 md:top-4 bg-primary px-3 py-1.5 font-display text-[13px] font-bold uppercase tracking-[0.08em] text-primary-foreground">
             {titulo}
           </span>
-          {foto && <FotoDeProducto src={foto} uso="ficha" alt={elegido.nombre} className="max-h-[280px] max-w-[82%] object-contain mix-blend-multiply" />}
+          {foto && <FotoDeProducto src={foto} uso="ficha" alt={elegido.nombre} className="max-h-[180px] max-w-[82%] object-contain mix-blend-multiply md:max-h-[280px]" />}
         </Link>
-        <div className="flex min-w-0 flex-[1.2_1_360px] flex-col justify-center gap-4">
+        <div className="flex min-w-0 flex-[1.2_1_360px] flex-col justify-center gap-3 md:gap-4">
           <p className="font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {[elegido.marca, elegido.categoria_nombre].filter(Boolean).join(" · ")}
           </p>
-          <h2 className="text-[26px] font-bold leading-tight md:text-[30px]">
+          <h2 className="text-[22px] font-bold leading-tight md:text-[30px]">
             <Link to={rutaDelProducto(elegido)} className="hover:underline">
               {elegido.nombre}
             </Link>
           </h2>
           <ChipsDeDatos datos={datos.map((d) => d.valor)} className="[&>li]:px-3 [&>li]:py-1.5 [&>li]:text-sm" />
           {puntos.length > 0 && (
-            <ul className="flex flex-col gap-2.5">
+            <ul className="hidden flex-col gap-2.5 md:flex">
               {puntos.map((p) => (
                 <li key={p.clave} className="flex items-start gap-2.5 text-[15px] leading-snug text-muted-foreground">
                   <Check className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden />
@@ -425,8 +428,9 @@ function ElegidoDeLaSemana({ titulo, productoId }: { titulo: string; productoId?
             </ul>
           )}
         </div>
-        <div className="flex min-w-[240px] flex-[0_1_280px] flex-col justify-center gap-3 rounded-2xl border border-border bg-background p-5">
-          <PreciosDelProducto producto={elegido} tamano="destacado" />
+        <div className="flex min-w-[240px] flex-[1_1_240px] flex-col justify-center gap-3 md:flex-[0_1_280px] md:rounded-2xl md:border md:border-border md:bg-background md:p-5">
+          <PreciosDelProducto producto={elegido} className="md:hidden" />
+          <PreciosDelProducto producto={elegido} tamano="destacado" className="hidden md:flex" />
           <EstadoDeStock producto={elegido} />
           <button
             type="button"
@@ -487,7 +491,7 @@ function FilaDeProducto({ producto }: { producto: ProductoPublico }) {
           {principal && principal.precio !== null ? (
             <span className="leading-tight">
               <span className="text-lg font-bold tabular-nums">{formatearPesos(principal.precio)}</span>
-              {precios.length > 1 && <span className="text-xs font-semibold"> con {nombreCortoDeMedio(principal).toLowerCase()}</span>}
+              {precios.length > 1 && <span className="text-xs font-semibold"> con {medioEnFrase(principal)}</span>}
             </span>
           ) : (
             <span className="text-sm text-muted-foreground">Precio a confirmar</span>
@@ -610,23 +614,24 @@ function AccesoPorUso({ nodo, titulo, fotos }: { nodo: CategoriaPublica; titulo:
   const desde = useCarga(() => precioDesde(idsConDescendientes(nodo)), [nodo.id]);
   const foto = fotos ? fotoDeCategoria(nodo, fotos) : null;
   return (
-    // En el celular la foto va arriba y el texto abajo, a todo el ancho: lado a lado al texto le quedaban unos 110 px
-    // y la descripción bajaba en renglones de dos palabras. Desde 640 px, la foto vuelve al costado.
+    // En el celular, compacto: la foto chica a la izquierda y al lado el título, el precio desde y el enlace, sin la
+    // descripción (al lado de la foto bajaba en renglones de dos palabras). Desde 640 px, la descripción vuelve y la
+    // foto pasa a la derecha.
     <Link
       to={`/${nodo.slug}`}
-      className="flex min-w-0 flex-[1_1_420px] flex-col-reverse gap-4 rounded-2xl border border-border bg-card p-6 transition-colors hover:border-input sm:flex-row sm:items-center sm:gap-5 sm:p-7"
+      className="flex min-w-0 flex-[1_1_420px] flex-row-reverse items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-input sm:flex-row sm:gap-5 sm:p-7"
     >
-      <div className="flex flex-1 flex-col gap-2">
-        <span className="font-display text-[26px] font-bold uppercase leading-none">{titulo}</span>
-        <span className="text-[15px] leading-snug text-muted-foreground">
-          {nodo.descripcion ?? `${nodo.nombre}.`}
-          {desde ? ` Desde ${formatearPesos(desde)}.` : ""}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:gap-2">
+        <span className="font-display text-xl font-bold uppercase leading-none sm:text-[26px]">{titulo}</span>
+        <span className="text-sm leading-snug text-muted-foreground sm:text-[15px]">
+          <span className="hidden sm:inline">{nodo.descripcion ?? `${nodo.nombre}.`} </span>
+          {desde ? `Desde ${formatearPesos(desde)}.` : ""}
         </span>
         <span className="text-sm font-bold">Ver {nodo.nombre.toLowerCase()} →</span>
       </div>
       {foto && (
-        <span className="flex h-[150px] w-full shrink-0 items-center justify-center rounded-xl bg-placa-foto sm:h-[130px] sm:w-[150px]">
-          <FotoDeProducto src={foto} loading="lazy" className="max-h-[126px] max-w-[80%] object-contain mix-blend-multiply sm:max-h-[110px] sm:max-w-[130px]" />
+        <span className="flex h-[88px] w-[96px] shrink-0 items-center justify-center rounded-xl bg-placa-foto sm:h-[130px] sm:w-[150px]">
+          <FotoDeProducto src={foto} loading="lazy" className="max-h-[72px] max-w-[84px] object-contain mix-blend-multiply sm:max-h-[110px] sm:max-w-[130px]" />
         </span>
       )}
     </Link>
@@ -651,11 +656,13 @@ function Comparador({ raices, seccion }: { raices: CategoriaPublica[] | null; se
   const claves = CLAVES_PARA_COMPARAR.find((c) => c.patron.test(slug))?.claves;
   return (
     <Bloque etiqueta="Comparador">
-      <div className="flex flex-wrap gap-8 rounded-2xl border border-border bg-card p-7">
+      {/* En el celular, compacto: sin el párrafo y con la tabla angosta, así se ven los tres productos lado a lado sin
+          deslizar (antes se veía uno y los otros quedaban fuera de la pantalla). */}
+      <div className="flex flex-wrap gap-5 rounded-2xl border border-border bg-card p-4 sm:gap-8 sm:p-7">
         <div className="flex flex-[1_1_280px] flex-col justify-center gap-3">
           <p className="font-display text-[13px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Comparador</p>
-          <h2 className="font-display text-[30px] font-bold uppercase leading-[1.05]">{seccion.titulo || `Tres ${nodo.nombre.toLowerCase()}, lado a lado.`}</h2>
-          <p className="text-[15px] leading-relaxed text-muted-foreground">
+          <h2 className="font-display text-[24px] font-bold uppercase leading-[1.05] sm:text-[30px]">{seccion.titulo || `Tres ${nodo.nombre.toLowerCase()}, lado a lado.`}</h2>
+          <p className="hidden text-[15px] leading-relaxed text-muted-foreground sm:block">
             {seccion.bajada || "Marcá hasta tres productos en cualquier lista y te mostramos qué cambia de verdad. Lo que mejora queda resaltado."}
           </p>
           <Link to={`/${nodo.slug}`} className="flex h-11 items-center self-start rounded-xl bg-primary px-5 text-[15px] font-bold text-primary-foreground hover:bg-primary/90">
@@ -674,12 +681,12 @@ function Marcas({ titulo }: { titulo: string }) {
   return (
     <Bloque etiqueta="Marcas">
       <EncabezadoDeSeccion titulo={titulo} />
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
         {marcas.slice(0, 14).map((m) => (
           <li key={m.id}>
             <Link
               to={`/buscar?q=${encodeURIComponent(m.nombre)}`}
-              className="flex h-16 items-center justify-center rounded-xl border border-border bg-card px-2 text-center font-display text-[17px] font-bold tracking-[0.04em] transition-colors hover:border-input"
+              className="flex h-12 items-center justify-center rounded-xl border border-border bg-card px-2 text-center font-display text-[15px] font-bold tracking-[0.04em] transition-colors hover:border-input sm:h-16 sm:text-[17px]"
             >
               {m.nombre}
             </Link>
@@ -726,7 +733,7 @@ function PorUso({ raices, fotos }: { raices: CategoriaPublica[] | null; fotos: M
   if ((paraTrabajar?.cantidad ?? 0) + (notebooks?.cantidad ?? 0) === 0) return null;
   return (
     <Bloque etiqueta="Por uso">
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-3 sm:gap-4">
         {paraTrabajar && paraTrabajar.cantidad > 0 && <AccesoPorUso nodo={paraTrabajar} titulo="Para trabajar y estudiar" fotos={fotos} />}
         {notebooks && notebooks.cantidad > 0 && <AccesoPorUso nodo={notebooks} titulo="Notebooks de fábrica" fotos={fotos} />}
       </div>
