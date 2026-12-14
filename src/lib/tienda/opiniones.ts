@@ -52,8 +52,8 @@ export interface OpinionesDeLaTienda {
   opiniones: OpinionPublica[];
 }
 
-/** La calificación de la tienda se muestra desde 2 opiniones publicadas (decisión de Nico del 14/12/2026): con una sola no dice nada. */
-export const MINIMO_DE_LA_TIENDA = 2;
+/** La calificación de la tienda se muestra desde la primera opinión publicada (decisión de Nico del 14/12/2026). */
+export const MINIMO_DE_LA_TIENDA = 1;
 
 type Crudo = Record<string, unknown>;
 
