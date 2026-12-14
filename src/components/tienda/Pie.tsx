@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { listarCategorias, type CategoriaPublica } from "@/lib/tienda/catalogo";
 import { enMinuscula, enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { abrirAvisoDeCookies } from "@/lib/tienda/medicion";
@@ -17,11 +19,30 @@ function DatoDeLaTienda({ etiqueta, children }: { etiqueta: string; children: Re
   );
 }
 
+/**
+ * Una columna de enlaces. En el celular se pliega: el título es un botón que la abre y la cierra, y el pie queda más
+ * corto (maqueta 4, elegida por Nico el 14/12/2026). Desde 768 px va abierta, como siempre.
+ */
 function Columna({ titulo, children }: { titulo: string; children: ReactNode }) {
+  const [abierta, setAbierta] = useState(false);
+  const id = useId();
+  const Icono = abierta ? Minus : Plus;
   return (
-    <nav aria-label={titulo} className="flex min-w-[150px] flex-1 flex-col gap-2.5">
-      <p className="font-display text-sm font-bold uppercase tracking-[0.08em]">{titulo}</p>
-      {children}
+    <nav aria-label={titulo} className="flex flex-col border-t border-border md:min-w-[150px] md:flex-1 md:gap-2.5 md:border-t-0">
+      <p className="hidden font-display text-sm font-bold uppercase tracking-[0.08em] md:block">{titulo}</p>
+      <button
+        type="button"
+        aria-expanded={abierta}
+        aria-controls={id}
+        onClick={() => setAbierta((a) => !a)}
+        className="flex items-center justify-between py-4 font-display text-sm font-bold uppercase tracking-[0.08em] md:hidden"
+      >
+        {titulo}
+        <Icono className="h-5 w-5" aria-hidden />
+      </button>
+      <div id={id} className={cn("flex-col gap-2.5 pb-4 md:flex md:pb-0", abierta ? "flex" : "hidden")}>
+        {children}
+      </div>
     </nav>
   );
 }
@@ -65,6 +86,9 @@ export function Pie() {
             <p className="text-[13px] text-muted-foreground">No vemos ni guardamos los datos de tu tarjeta.</p>
           </div>
 
+          {/* En el celular las tres columnas plegables van juntas, sin espacio entre una y otra; desde 768 px este
+              contenedor no cuenta para el diseño (`contents`) y las columnas quedan lado a lado como siempre. */}
+          <div className="flex basis-full flex-col border-b border-border md:contents">
           <Columna titulo="Comprar">
             {categorias.map((c) => (
               <Link key={c.id} to={`/${c.slug}`} className={ENLACE}>
@@ -117,15 +141,19 @@ export function Pie() {
               Defensa del consumidor
             </a>
           </Columna>
+          </div>
 
-          <div className="flex min-w-[240px] flex-[1.2] flex-col gap-3 self-start rounded-2xl border border-border bg-background p-5">
-            <p className="font-display text-sm font-bold uppercase tracking-[0.08em]">Arrepentimiento</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
+          {/* En el celular, el botón a todo el ancho y una línea debajo; desde 768 px, el recuadro con la explicación. */}
+          <div className="flex basis-full flex-col gap-2 md:min-w-[240px] md:flex-[1.2] md:gap-3 md:self-start md:rounded-2xl md:border md:border-border md:bg-background md:p-5">
+            <p className="hidden font-display text-sm font-bold uppercase tracking-[0.08em] md:block">Arrepentimiento</p>
+            <p className="hidden text-sm leading-relaxed text-muted-foreground md:block">
               Podés revocar la compra dentro de los 10 días corridos de recibirla, sin registrarte y con un código al instante.
             </p>
-            <Link to="/arrepentimiento" className="flex h-11 items-center justify-center rounded-xl border border-foreground text-sm font-bold hover:bg-secondary">
+            <Link to="/arrepentimiento" className="flex h-12 items-center justify-center gap-2 rounded-xl border border-foreground text-[15px] font-bold hover:bg-secondary md:h-11 md:text-sm">
+              <RotateCcw className="h-[18px] w-[18px]" aria-hidden />
               Botón de arrepentimiento
             </Link>
+            <p className="text-center text-[13px] text-muted-foreground md:hidden">10 días desde que lo recibís, sin registrarte.</p>
           </div>
         </div>
 

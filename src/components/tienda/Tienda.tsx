@@ -4,6 +4,7 @@ import { Encabezado } from "./Encabezado";
 import { Pie } from "./Pie";
 import { AvisoDeCookies } from "./AvisoDeCookies";
 import { BandejaComparador } from "./BandejaComparador";
+import { BotonDeWhatsApp } from "./BotonDeWhatsApp";
 
 /** El elemento que nombra el "#algo" de la dirección, o null si no nombra ninguno. */
 function parteDeLaPagina(hash: string): HTMLElement | null {
@@ -38,6 +39,7 @@ export function Tienda({ children }: { children: ReactNode }) {
       <main className="min-h-screen flex-1">{children}</main>
       <Pie />
       <BandejaComparador />
+      <BotonDeWhatsApp />
       <AvisoDeCookies />
     </div>
   );
