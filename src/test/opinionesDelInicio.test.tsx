@@ -61,8 +61,16 @@ describe("Opiniones de la tienda en el inicio", () => {
     expect(screen.queryByRole("button", { name: "Ver las opiniones anteriores" })).not.toBeInTheDocument();
   });
 
-  it("con menos de 3 opiniones publicadas no ocupa lugar", async () => {
-    responder(2, [opinion(2, 5), opinion(1, 5)]);
+  it("desde 2 opiniones publicadas ya se muestra", async () => {
+    responder(2, [opinion(2, 5), opinion(1, 4)]);
+    dibujar();
+    const bloque = await screen.findByRole("region", { name: "Opiniones de la tienda" });
+    expect(within(bloque).getByText("2 opiniones, todas de compras verificadas")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Últimas opiniones" })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("con una sola opinión publicada no ocupa lugar", async () => {
+    responder(1, [opinion(1, 5)]);
     const { container } = dibujar();
     await vi.waitFor(() => expect(rpc).toHaveBeenCalled());
     await new Promise((listo) => setTimeout(listo, 0));

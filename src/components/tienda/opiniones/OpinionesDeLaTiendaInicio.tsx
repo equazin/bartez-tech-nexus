@@ -94,7 +94,7 @@ function CarruselDeOpiniones({ opiniones }: { opiniones: OpinionPublica[] }) {
 }
 
 /**
- * Las opiniones de la tienda en el inicio, como el carrusel de Trustpilot (opción 1, elegida por Nico el 14/12/2026):
+ * Las opiniones de la tienda en el inicio, en un carrusel (la opción 1, elegida por Nico el 14/12/2026):
  * la nota a la izquierda y las opiniones más nuevas a la derecha. Se carga sola y no ocupa lugar mientras carga, si
  * falla o si todavía no hay `MINIMO_DE_LA_TIENDA` opiniones publicadas. No muestra la provincia de quien opinó: el
  * formulario no pide permiso para publicarla.
