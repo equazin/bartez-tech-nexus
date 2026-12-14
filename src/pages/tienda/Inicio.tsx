@@ -69,18 +69,24 @@ export default function Inicio() {
   const lista = secciones ?? [];
   const indiceDeLaPortada = lista.findIndex((s) => s.tipo === "portada");
   const accesosDespuesDe = indiceDeLaPortada === -1 ? -1 : Math.min(indiceDeLaPortada + 1, lista.length - 1);
+  // Las opiniones van justo antes del bloque de ayuda ("¿Dudás entre dos modelos?"), como en la maqueta que eligió
+  // Nico el 14/12/2026; si el panel no tiene ese bloque, al final. Esperan a que se sepan las secciones para no
+  // dibujarse al final y después saltar de lugar (y pedir las opiniones dos veces).
+  const indiceDeLaAyuda = lista.findIndex((s) => s.tipo === "ayuda");
+  const opinionesAlFinal = secciones !== null && indiceDeLaAyuda === -1;
 
   return (
     <Tienda>
       <div className="flex flex-col gap-14 pb-4">
         {lista.map((s, indice) => (
           <Fragment key={s.id}>
+            {indice === indiceDeLaAyuda && <OpinionesDeLaTiendaInicio />}
             <SeccionDelInicioVista seccion={s} raices={raices} fotos={fotos} accesosAparte={esCelular} />
             {esCelular && indice === accesosDespuesDe && <AccesosDeLaPortada raices={raices} fotos={fotos} aparte />}
           </Fragment>
         ))}
-        {/* Fija al final, fuera de las secciones del panel: aparece sola cuando la tienda tiene opiniones suficientes. */}
-        <OpinionesDeLaTiendaInicio />
+        {/* Fuera de las secciones del panel: aparece sola cuando la tienda tiene opiniones suficientes. */}
+        {opinionesAlFinal && <OpinionesDeLaTiendaInicio />}
       </div>
     </Tienda>
   );
