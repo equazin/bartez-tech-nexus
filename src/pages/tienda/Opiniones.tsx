@@ -3,6 +3,7 @@ import { MigasDePan } from "@/components/tienda/MigasDePan";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { Tienda } from "@/components/tienda/Tienda";
 import { ComoPublicamos } from "@/components/tienda/opiniones/ComoPublicamos";
+import { EnTrustpilot } from "@/components/tienda/opiniones/EnTrustpilot";
 import { ResumenDeOpiniones } from "@/components/tienda/opiniones/ResumenDeOpiniones";
 import { TarjetaDeOpinion } from "@/components/tienda/opiniones/TarjetaDeOpinion";
 import { leerOpinionesDeLaTienda, type OpinionPublica, type OpinionesDeLaTienda } from "@/lib/tienda/opiniones";
@@ -103,12 +104,14 @@ export default function Opiniones() {
           <div className="flex max-w-3xl flex-col gap-5">
             <p className="rounded-2xl border border-border bg-card p-6 text-muted-foreground">Todavía no hay opiniones publicadas.</p>
             <ComoPublicamos />
+            <EnTrustpilot />
           </div>
         ) : (
           <div className="flex flex-wrap items-start gap-10">
             <aside aria-label="Resumen de las opiniones" className="flex min-w-0 max-w-[380px] flex-[1_1_300px] flex-col gap-5">
               <ResumenDeOpiniones resumen={datos.tienda} />
               <ComoPublicamos />
+              <EnTrustpilot />
             </aside>
 
             <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { listarCategorias, type CategoriaPublica } from "@/lib/tienda/catalogo";
 import { enMinuscula, enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { abrirAvisoDeCookies } from "@/lib/tienda/medicion";
+import { PERFIL_EN_TRUSTPILOT } from "@/lib/tienda/trustpilot";
 import { DataFiscal } from "./DataFiscal";
 
 const DEFENSA_DEL_CONSUMIDOR = "https://www.argentina.gob.ar/defensadelconsumidor";
@@ -101,6 +102,9 @@ export function Pie() {
             <Link to="/comparar" className={ENLACE}>
               Comparador
             </Link>
+            <a href={PERFIL_EN_TRUSTPILOT} target="_blank" rel="noopener noreferrer" className={ENLACE}>
+              Opiniones en Trustpilot
+            </a>
           </Columna>
 
           <Columna titulo="Legales">

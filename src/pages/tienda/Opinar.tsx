@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Tienda } from "@/components/tienda/Tienda";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { FotoDeProducto } from "@/components/tienda/FotoDeProducto";
+import { EnTrustpilot } from "@/components/tienda/opiniones/EnTrustpilot";
 import { imagenPrincipal } from "@/lib/tienda/catalogo";
 import {
   ErrorAlOpinar,
@@ -340,7 +341,7 @@ function DejarDeRecibir({ token, yaFrenado, hayFormulario }: { token: string; ya
  * El cierre: después de mandar, o si al abrir el enlace ya no quedaba nada por opinar. Después de mandar, el botón
  * que tenía el foco desaparece: el foco pasa al título para que un lector de pantalla diga qué pasó.
  */
-function Cierre({ numero, titulo, texto, enfocar = false }: { numero: string; titulo: string; texto?: string; enfocar?: boolean }) {
+function Cierre({ numero, titulo, texto, enfocar = false, children }: { numero: string; titulo: string; texto?: string; enfocar?: boolean; children?: ReactNode }) {
   const encabezado = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (enfocar) encabezado.current?.focus({ preventScroll: true });
@@ -352,6 +353,7 @@ function Cierre({ numero, titulo, texto, enfocar = false }: { numero: string; ti
         {titulo}
       </h1>
       {texto && <p className="text-muted-foreground">{texto}</p>}
+      {children}
       <Button asChild variant="outline">
         <Link to="/">Volver a la tienda</Link>
       </Button>
@@ -453,7 +455,10 @@ function FormularioParaOpinar({ formulario, token }: { formulario: FormularioDeO
 
   if (resultado) {
     return resultado.guardadas > 0 ? (
-      <Cierre numero={formulario.numero} titulo="Gracias por tu opinión" texto="La vamos a leer y la publicamos en unos días." enfocar />
+      // Trustpilot se ofrece a todos los que opinaron, sin mirar las estrellas.
+      <Cierre numero={formulario.numero} titulo="Gracias por tu opinión" texto="La vamos a leer y la publicamos en unos días." enfocar>
+        <EnTrustpilot invitar />
+      </Cierre>
     ) : (
       <Cierre numero={formulario.numero} titulo="Ya nos dejaste tu opinión sobre esta compra. Gracias." enfocar />
     );
