@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as TeclaDeReact } from "react";
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Cpu, LayoutGrid, Package, Search, ShoppingCart, Tag, UserRound } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCarritoDetallado } from "@/lib/tienda/carritoDetallado";
 import { encontrarCategoria, listarCategorias, rutaDeCategoria, type CategoriaPublica } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
+import { useBarraDeCompraVisible } from "@/lib/tienda/barrasFijas";
+import { useEsCelular } from "@/lib/tienda/pantalla";
+import { categoriaElegida, useSugerenciasDeBusqueda } from "@/lib/tienda/sugerenciasDeBusqueda";
 import { cn } from "@/lib/utils";
+import { PanelDeBusqueda, rutaDeResultados } from "./PanelDeBusqueda";
 
 function useCategoriasConProductos(): CategoriaPublica[] {
   const [categorias, setCategorias] = useState<CategoriaPublica[]>([]);
@@ -49,66 +53,170 @@ function FranjaDeServicio() {
   );
 }
 
-function Buscador({ categorias, className }: { categorias: CategoriaPublica[]; className?: string }) {
+interface PropsDelBuscador {
+  categorias: CategoriaPublica[];
+  /** En el encabezado compacto: más bajo y sin el selector de categoría. */
+  compacto?: boolean;
+  className?: string;
+}
+
+/**
+ * El buscador. Mientras se escribe (desde dos letras) abre el panel de sugerencias con productos, categorías y marcas;
+ * las flechas recorren los productos y Enter abre el elegido. Sin elegir ninguno, Enter va a la página de resultados,
+ * como siempre. Escape, tocar afuera o cambiar de página lo cierran.
+ */
+function Buscador({ categorias, compacto = false, className }: PropsDelBuscador) {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const [parametros] = useSearchParams();
   const [texto, setTexto] = useState(parametros.get("q") ?? "");
   const [donde, setDonde] = useState(parametros.get("en") ?? "");
+  const [abierto, setAbierto] = useState(false);
+  const [activa, setActiva] = useState(-1);
+  const contenedor = useRef<HTMLDivElement>(null);
+  const celular = useEsCelular();
+  const id = useId();
+  const idDeLaLista = `${id}-sugerencias`;
+  const idDeOpcion = (indice: number) => `${id}-opcion-${indice}`;
+  const categoria = useMemo(() => categoriaElegida(categorias, donde), [categorias, donde]);
+  const { resumen, buscado, buscando } = useSugerenciasDeBusqueda(abierto ? texto : "", categoria);
+  const conPanel = abierto && texto.trim().length >= 2 && buscado !== "";
+  const deBordeABorde = compacto && celular;
 
   useEffect(() => {
     setTexto(parametros.get("q") ?? "");
     setDonde(parametros.get("en") ?? "");
   }, [parametros]);
 
+  useEffect(() => {
+    setAbierto(false);
+  }, [pathname, search]);
+
+  useEffect(() => {
+    setActiva(-1);
+  }, [buscado, donde]);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const alTocar = (evento: MouseEvent | TouchEvent) => {
+      if (contenedor.current && !contenedor.current.contains(evento.target as Node)) setAbierto(false);
+    };
+    document.addEventListener("mousedown", alTocar);
+    document.addEventListener("touchstart", alTocar);
+    return () => {
+      document.removeEventListener("mousedown", alTocar);
+      document.removeEventListener("touchstart", alTocar);
+    };
+  }, [abierto]);
+
   function enviar(evento: FormEvent) {
     evento.preventDefault();
     const q = texto.trim();
+    setAbierto(false);
     if (q.length >= 2) {
-      navigate(`/buscar?q=${encodeURIComponent(q)}${donde ? `&en=${encodeURIComponent(donde)}` : ""}`);
+      navigate(rutaDeResultados(q, donde));
     } else if (donde) {
       navigate(`/${donde}`);
     }
   }
 
+  function alTeclear(evento: TeclaDeReact<HTMLInputElement>) {
+    const cantidad = conPanel ? resumen.productos.length : 0;
+    if (evento.key === "Escape") {
+      setAbierto(false);
+    } else if (evento.key === "ArrowDown" && cantidad > 0) {
+      evento.preventDefault();
+      setAbierto(true);
+      setActiva((a) => (a + 1) % cantidad);
+    } else if (evento.key === "ArrowUp" && cantidad > 0) {
+      evento.preventDefault();
+      setActiva((a) => (a <= 0 ? cantidad - 1 : a - 1));
+    } else if (evento.key === "Enter" && conPanel && activa >= 0 && resumen.productos[activa]) {
+      evento.preventDefault();
+      setAbierto(false);
+      document.getElementById(idDeOpcion(activa))?.querySelector("a")?.click();
+    }
+  }
+
   return (
-    <form role="search" onSubmit={enviar} className={cn("flex h-12 items-stretch overflow-hidden rounded-xl border border-input bg-background", className)}>
-      <label htmlFor="buscar-en" className="sr-only">
-        Buscar en
-      </label>
-      <select
-        id="buscar-en"
-        value={donde}
-        onChange={(e) => setDonde(e.target.value)}
-        className="hidden max-w-[11rem] shrink-0 border-r border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none sm:block"
+    <div ref={contenedor} className={cn(deBordeABorde ? "static" : "relative", className)}>
+      {/* El velo oscurece la página debajo del panel; tocarlo lo cierra. */}
+      {conPanel && <div aria-hidden className="fixed inset-0 z-30 bg-foreground/30" onClick={() => setAbierto(false)} />}
+      <form
+        role="search"
+        onSubmit={enviar}
+        className={cn("relative z-40 flex items-stretch overflow-hidden rounded-xl border border-input bg-background", compacto ? "h-10" : "h-12", conPanel && "border-foreground")}
       >
-        <option value="">Todo</option>
-        {categorias.map((c) => (
-          <option key={c.id} value={c.slug}>
-            {c.nombre}
-          </option>
-        ))}
-      </select>
-      <label htmlFor="buscador" className="sr-only">
-        Buscar productos
-      </label>
-      <input
-        id="buscador"
-        type="search"
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-        placeholder="Buscá por modelo, marca o lo que necesitás"
-        autoComplete="off"
-        className="min-w-0 flex-1 bg-transparent px-4 text-[15px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
-      />
-      <button type="submit" aria-label="Buscar" className="flex w-14 shrink-0 items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90">
-        <Search className="h-5 w-5" aria-hidden />
-      </button>
-    </form>
+        {!compacto && (
+          <>
+            <label htmlFor={`${id}-en`} className="sr-only">
+              Buscar en
+            </label>
+            <select
+              id={`${id}-en`}
+              value={donde}
+              onChange={(e) => setDonde(e.target.value)}
+              className="hidden max-w-[11rem] shrink-0 border-r border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none sm:block"
+            >
+              <option value="">Todo</option>
+              {categorias.map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <label htmlFor={`${id}-texto`} className="sr-only">
+          Buscar productos
+        </label>
+        <input
+          id={`${id}-texto`}
+          type="search"
+          role="combobox"
+          aria-expanded={conPanel}
+          aria-controls={conPanel ? idDeLaLista : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={conPanel && activa >= 0 ? idDeOpcion(activa) : undefined}
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setAbierto(true);
+          }}
+          onFocus={() => setAbierto(true)}
+          onKeyDown={alTeclear}
+          placeholder={compacto && celular ? "Buscar" : "Buscá por modelo, marca o lo que necesitás"}
+          autoComplete="off"
+          className={cn("min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus-visible:outline-none", compacto ? "px-3 text-[15px]" : "px-4 text-[15px]")}
+        />
+        <button
+          type="submit"
+          aria-label="Buscar"
+          className={cn("flex shrink-0 items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90", compacto ? "w-11" : "w-14")}
+        >
+          <Search className="h-5 w-5" aria-hidden />
+        </button>
+      </form>
+      {conPanel && (
+        <PanelDeBusqueda
+          idDeLaLista={idDeLaLista}
+          idDeOpcion={idDeOpcion}
+          resumen={resumen}
+          buscado={buscado}
+          buscando={buscando}
+          donde={donde}
+          activa={activa}
+          deBordeABorde={deBordeABorde}
+          alElegir={() => setAbierto(false)}
+        />
+      )}
+    </div>
   );
 }
 
-function MenuDeCategorias({ categorias }: { categorias: CategoriaPublica[] }) {
+function MenuDeCategorias({ categorias, compacto = false }: { categorias: CategoriaPublica[]; compacto?: boolean }) {
   const [abierto, setAbierto] = useState(false);
+  const idDelMenu = `${useId()}-categorias`;
   const [desplegadaEnCelular, setDesplegadaEnCelular] = useState<CategoriaPublica["id"] | null>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
@@ -140,19 +248,21 @@ function MenuDeCategorias({ categorias }: { categorias: CategoriaPublica[] }) {
         type="button"
         onClick={() => setAbierto((a) => !a)}
         aria-expanded={abierto}
-        aria-controls="menu-de-categorias"
+        aria-controls={idDelMenu}
+        aria-label={compacto ? "Categorías" : undefined}
         className={cn(
-          "flex h-12 items-center gap-2.5 rounded-xl border border-border px-4 text-[15px] font-bold transition-colors",
+          "flex items-center gap-2.5 rounded-xl border border-border text-[15px] font-bold transition-colors",
+          compacto ? "h-10 px-2.5 md:px-3.5" : "h-12 px-4",
           abierto ? "bg-accent" : "bg-secondary hover:bg-accent",
         )}
       >
         <LayoutGrid className="h-[18px] w-[18px]" aria-hidden />
-        <span className="hidden sm:inline">Categorías</span>
-        <ChevronDown className={cn("h-4 w-4 transition-transform", abierto && "rotate-180")} aria-hidden />
+        <span className={cn("hidden", compacto ? "md:inline" : "sm:inline")}>Categorías</span>
+        <ChevronDown className={cn("h-4 w-4 transition-transform", compacto && "hidden md:block", abierto && "rotate-180")} aria-hidden />
       </button>
       {abierto && (
         <div
-          id="menu-de-categorias"
+          id={idDelMenu}
           className="absolute inset-x-0 top-full z-50 max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain border-b border-border bg-card shadow-[0_24px_48px_rgba(0,0,0,0.5)]"
         >
           {/* En el celular: una fila grande por categoría, que se despliega para ver sus subcategorías. */}
@@ -245,13 +355,13 @@ function MenuDeCategorias({ categorias }: { categorias: CategoriaPublica[] }) {
 }
 
 /** Mi cuenta: con la sesión abierta muestra el nombre del email; sin sesión invita a entrar. */
-function AccesoACuenta() {
+function AccesoACuenta({ compacto = false }: { compacto?: boolean }) {
   const { user } = useAuth();
   const nombre = user?.email?.split("@")[0] ?? null;
   return (
     <Link to="/cuenta" className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-xl px-1.5 hover:bg-secondary" aria-label={user ? "Mi cuenta" : "Entrar a mi cuenta"}>
       <UserRound className="h-6 w-6" aria-hidden />
-      <span className="hidden flex-col leading-tight lg:flex">
+      <span className={cn("hidden flex-col leading-tight", !compacto && "lg:flex")}>
         <span className="text-xs text-muted-foreground">{user ? "Mi cuenta" : "Tu cuenta"}</span>
         <span className="max-w-[120px] truncate text-sm font-bold">{nombre ?? "Entrá"}</span>
       </span>
@@ -259,12 +369,15 @@ function AccesoACuenta() {
   );
 }
 
-function AccesoAlCarrito() {
+function AccesoAlCarrito({ compacto = false }: { compacto?: boolean }) {
   const { unidades, subtotal } = useCarritoDetallado();
   return (
     <Link
       to="/carrito"
-      className="flex min-h-11 shrink-0 items-center gap-3 rounded-xl border border-border bg-background px-3.5 transition-colors hover:bg-secondary"
+      className={cn(
+        "flex shrink-0 items-center gap-3 rounded-xl border border-border bg-background transition-colors hover:bg-secondary",
+        compacto ? "h-10 px-2.5 md:px-3" : "min-h-11 px-3.5",
+      )}
     >
       <span className="relative flex">
         <ShoppingCart className="h-6 w-6" aria-hidden />
@@ -274,10 +387,14 @@ function AccesoAlCarrito() {
           </span>
         )}
       </span>
-      <span className="hidden flex-col leading-tight sm:flex">
-        <span className="text-xs text-muted-foreground">Carrito</span>
-        <span className="text-sm font-bold tabular-nums">{unidades > 0 && subtotal > 0 ? formatearPesos(subtotal) : "Vacío"}</span>
-      </span>
+      {compacto ? (
+        <span className="hidden text-sm font-bold md:inline">Carrito</span>
+      ) : (
+        <span className="hidden flex-col leading-tight sm:flex">
+          <span className="text-xs text-muted-foreground">Carrito</span>
+          <span className="text-sm font-bold tabular-nums">{unidades > 0 && subtotal > 0 ? formatearPesos(subtotal) : "Vacío"}</span>
+        </span>
+      )}
       <span className="sr-only">{unidades === 1 ? "1 producto en el carrito" : `${unidades} productos en el carrito`}</span>
     </Link>
   );
@@ -342,31 +459,109 @@ function NavegacionPorCategoria({ categorias }: { categorias: CategoriaPublica[]
   );
 }
 
+/**
+ * El encabezado compacto (maqueta 4, elegida por Nico el 14/12/2026): una sola línea fija arriba que aparece al bajar
+ * más allá del encabezado completo, con el logo, las categorías, el buscador, la cuenta y el carrito. En el celular:
+ * categorías, logo, buscador y carrito. En la ficha de la compu, mientras se ve la barra de compra fija, le deja el
+ * lugar a ella. Oculto, no se puede enfocar ni lo leen los lectores de pantalla.
+ */
+function EncabezadoCompacto({ categorias, visible }: { categorias: CategoriaPublica[]; visible: boolean }) {
+  const celular = useEsCelular();
+  const logo = (
+    <Link to="/" className="flex shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Teqo, inicio">
+      <img src="/marca/teqo-encendido-fondo-claro.svg" alt="teqo." className={celular ? "h-7 w-auto" : "h-8 w-auto"} />
+    </Link>
+  );
+  return (
+    <div
+      aria-hidden={!visible || undefined}
+      className={cn(
+        "fixed inset-x-0 top-0 z-40 border-b border-border bg-card shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-[transform,visibility] duration-200",
+        visible ? "visible translate-y-0" : "invisible -translate-y-full",
+      )}
+    >
+      <div className="container mx-auto flex items-center gap-2 px-4 py-2 md:gap-4">
+        {celular ? (
+          <>
+            <MenuDeCategorias categorias={categorias} compacto />
+            {logo}
+            <Buscador categorias={categorias} compacto className="min-w-0 flex-1" />
+            <AccesoAlCarrito compacto />
+          </>
+        ) : (
+          <>
+            {logo}
+            <MenuDeCategorias categorias={categorias} compacto />
+            <Buscador categorias={categorias} compacto className="min-w-0 flex-1" />
+            <AccesoACuenta compacto />
+            <AccesoAlCarrito compacto />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Cuánto hay que bajar, más allá del encabezado completo, para que aparezca el compacto. */
+const MARGEN_DEL_COMPACTO = 24;
+
 export function Encabezado() {
   const categorias = useCategoriasConProductos();
+  const cabecera = useRef<HTMLElement>(null);
+  const [pasado, setPasado] = useState(false);
+  // El compacto se arma la primera vez que hace falta: en una visita que no baja no se cargan dos carritos ni dos buscadores.
+  const [montado, setMontado] = useState(false);
+  const conBarraDeCompra = useBarraDeCompraVisible();
+  const celular = useEsCelular();
+
+  useEffect(() => {
+    let cuadro = 0;
+    const medir = () => {
+      cuadro = 0;
+      setPasado(window.scrollY > (cabecera.current?.offsetHeight ?? 0) + MARGEN_DEL_COMPACTO);
+    };
+    const alDesplazar = () => {
+      if (!cuadro) cuadro = window.requestAnimationFrame(medir);
+    };
+    medir();
+    window.addEventListener("scroll", alDesplazar, { passive: true });
+    window.addEventListener("resize", alDesplazar);
+    return () => {
+      window.removeEventListener("scroll", alDesplazar);
+      window.removeEventListener("resize", alDesplazar);
+      if (cuadro) window.cancelAnimationFrame(cuadro);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pasado) setMontado(true);
+  }, [pasado]);
 
   return (
-    <header className="relative z-40 bg-card">
-      <FranjaDeServicio />
-      <div className="container mx-auto flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
-        <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Teqo, inicio">
-          <img src="/marca/teqo-encendido-fondo-claro.svg" alt="teqo." className="h-10 w-auto" />
-        </Link>
-        <MenuDeCategorias categorias={categorias} />
-        <Buscador categorias={categorias} className="order-last w-full md:order-none md:w-auto md:flex-1" />
-        <div className="ml-auto flex items-center gap-3 md:ml-0">
-          <Link to="/seguimiento" className="hidden min-h-11 items-center gap-2.5 lg:flex">
-            <Package className="h-6 w-6" aria-hidden />
-            <span className="flex flex-col leading-tight">
-              <span className="text-xs text-muted-foreground">Tu compra</span>
-              <span className="text-sm font-bold">Seguila</span>
-            </span>
+    <>
+      {montado && <EncabezadoCompacto categorias={categorias} visible={pasado && !(conBarraDeCompra && !celular)} />}
+      <header ref={cabecera} className="relative z-40 bg-card">
+        <FranjaDeServicio />
+        <div className="container mx-auto flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
+          <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Teqo, inicio">
+            <img src="/marca/teqo-encendido-fondo-claro.svg" alt="teqo." className="h-10 w-auto" />
           </Link>
-          <AccesoACuenta />
-          <AccesoAlCarrito />
+          <MenuDeCategorias categorias={categorias} />
+          <Buscador categorias={categorias} className="order-last w-full md:order-none md:w-auto md:flex-1" />
+          <div className="ml-auto flex items-center gap-3 md:ml-0">
+            <Link to="/seguimiento" className="hidden min-h-11 items-center gap-2.5 lg:flex">
+              <Package className="h-6 w-6" aria-hidden />
+              <span className="flex flex-col leading-tight">
+                <span className="text-xs text-muted-foreground">Tu compra</span>
+                <span className="text-sm font-bold">Seguila</span>
+              </span>
+            </Link>
+            <AccesoACuenta />
+            <AccesoAlCarrito />
+          </div>
         </div>
-      </div>
-      <NavegacionPorCategoria categorias={categorias} />
-    </header>
+        <NavegacionPorCategoria categorias={categorias} />
+      </header>
+    </>
   );
 }
