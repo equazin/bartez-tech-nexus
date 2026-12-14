@@ -70,9 +70,6 @@ const TEXTO_DEL_MOTIVO_DE_OCULTAR: Record<string, string> = {
   otro: "no cumple con cómo publicamos las opiniones",
 };
 
-/** Cuántos productos van con estrellas en el mail que pide la opinión; los demás se califican en el formulario. */
-const PRODUCTOS_EN_EL_PEDIDO_DE_OPINION = 5;
-
 /** Lo que pasó con un aviso. El panel lo muestra cuando el aviso se pidió a mano. */
 export type ResultadoDelAviso = { enviado: true } | { enviado: false; motivo: string };
 
@@ -275,7 +272,7 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
 
     // Lo que necesitan los avisos de opiniones se prepara antes de anotarlos: si algo falla o ya no corresponde, el
     // aviso no queda anotado y se puede volver a intentar.
-    let paraOpinar: { token: string; productos: Array<{ id: number; nombre: string }> } | null = null;
+    let paraOpinar: { token: string } | null = null;
     let opinion: { leida: OpinionParaAvisar; enlace: string } | null = null;
     if (tipo === "opinion") {
       // Entre que la base lo eligió y ahora la compra pudo reintegrarse, tener un arrepentimiento o la persona pudo
@@ -283,7 +280,7 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
       const { data: freno, error: errorDelFreno } = await supabase.rpc("opinion_freno", { p_order_id: pedido.id });
       if (errorDelFreno) throw new Error(errorDelFreno.message);
       if (typeof freno === "string") return { enviado: false, motivo: MOTIVO_DEL_FRENO_DE_OPINION[freno] ?? "Ese pedido de opinión no corresponde ahora." };
-      paraOpinar = { token: await tokenParaOpinar(pedido.id), productos: await productosDeLaCompra(pedido.id) };
+      paraOpinar = { token: await tokenParaOpinar(pedido.id) };
     } else if (tipo === "opinion_respondida" || tipo === "opinion_oculta") {
       if (!extra.opinionId) return { enviado: false, motivo: "Falta la opinión." };
       const leida = await leerOpinionParaAvisar(extra.opinionId, pedido.id);
@@ -411,15 +408,12 @@ export async function avisarAlComprador(orderId: number, tipo: TipoDeAviso, extr
         break;
       case "opinion": {
         if (!paraOpinar) throw new Error("Falta preparar el pedido de opinión.");
-        // En el enlace va el token de la opinión y no el de la compra (token_acceso): con este solo se puede opinar.
-        const enlaceParaOpinar = `${base}/opinar?t=${paraOpinar.token}`;
+        // La opinión se deja en Trustpilot. El enlace de la tienda queda para dejar de recibir estos pedidos: lleva el
+        // token de la opinión y no el de la compra (token_acceso), que con este no se puede ver.
         html = pedirOpinionHTML({
           nombre: pedido.comprador_nombre,
           numero: pedido.order_number,
-          enlace: enlaceParaOpinar,
-          productos: paraOpinar.productos.slice(0, PRODUCTOS_EN_EL_PEDIDO_DE_OPINION),
-          masProductos: Math.max(0, paraOpinar.productos.length - PRODUCTOS_EN_EL_PEDIDO_DE_OPINION),
-          enlaceParaFrenar: `${enlaceParaOpinar}&frenar=1`,
+          enlaceParaFrenar: `${base}/opinar?t=${paraOpinar.token}&frenar=1`,
         });
         break;
       }

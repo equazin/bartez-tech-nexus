@@ -79,7 +79,7 @@ export default function Inicio() {
             {esCelular && indice === accesosDespuesDe && <AccesosDeLaPortada raices={raices} fotos={fotos} aparte />}
           </Fragment>
         ))}
-        {/* Fija al final, fuera de las secciones del panel: aparece sola cuando la tienda tiene opiniones suficientes. */}
+        {/* Fija al final, fuera de las secciones del panel: el widget de Trustpilot, cuando está configurado y hay permiso de cookies. */}
         <OpinionesDeLaTiendaInicio />
       </div>
     </Tienda>
