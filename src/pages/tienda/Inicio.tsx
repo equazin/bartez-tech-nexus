@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type DependencyList } from "react";
 import { Tienda } from "@/components/tienda/Tienda";
-import { AccesosDeLaPortada, SeccionDelInicioVista } from "@/components/tienda/SeccionesDelInicio";
+import { AccesosDeLaPortada, BloqueDeCategoria, ParDeCategorias, SeccionDelInicioVista, esSeccionDeCategoria } from "@/components/tienda/SeccionesDelInicio";
 import { OpinionesDeLaTiendaInicio } from "@/components/tienda/opiniones/OpinionesDeLaTiendaInicio";
 import { fotosPorCategoria, listarCategorias } from "@/lib/tienda/catalogo";
 import { recordarSecciones, seccionesConocidas, sonIguales } from "@/lib/tienda/datosDelInicio";
@@ -74,6 +74,18 @@ export default function Inicio() {
   // dibujarse al final y después saltar de lugar (y pedir las opiniones dos veces).
   const indiceDeLaAyuda = lista.findIndex((s) => s.tipo === "ayuda");
   const opinionesAlFinal = secciones !== null && indiceDeLaAyuda === -1;
+  // Los bloques de categoría (maquetas 1 y 2, elegidas por Nico el 14/12/2026). En la compu van de a dos, en el orden
+  // del panel y en el lugar del primero de cada par: para cambiar las parejas alcanza con cambiar el orden en el panel.
+  // En el celular cada uno queda en su lugar, compacto.
+  const deCategoria = lista.filter(esSeccionDeCategoria);
+  const pares = new Map<string, SeccionDelInicio[]>();
+  for (let i = 0; i < deCategoria.length; i += 2) pares.set(deCategoria[i].id, deCategoria.slice(i, i + 2));
+  const bloque = (s: SeccionDelInicio) => {
+    if (!esSeccionDeCategoria(s)) return <SeccionDelInicioVista seccion={s} raices={raices} fotos={fotos} accesosAparte={esCelular} />;
+    if (esCelular) return <BloqueDeCategoria seccion={s} raices={raices} />;
+    const par = pares.get(s.id);
+    return par ? <ParDeCategorias secciones={par} raices={raices} /> : null;
+  };
 
   return (
     <Tienda>
@@ -81,7 +93,7 @@ export default function Inicio() {
         {lista.map((s, indice) => (
           <Fragment key={s.id}>
             {indice === indiceDeLaAyuda && <OpinionesDeLaTiendaInicio />}
-            <SeccionDelInicioVista seccion={s} raices={raices} fotos={fotos} accesosAparte={esCelular} />
+            {bloque(s)}
             {esCelular && indice === accesosDespuesDe && <AccesosDeLaPortada raices={raices} fotos={fotos} aparte />}
           </Fragment>
         ))}

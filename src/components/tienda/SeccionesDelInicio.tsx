@@ -3,15 +3,17 @@
  * el panel las usa también para la vista previa.
  */
 import { FotoDeProducto } from "@/components/tienda/FotoDeProducto";
-import { useEffect, useMemo, useRef, useState, type DependencyList, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DependencyList, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, CreditCard, MessageCircle, Receipt, RotateCcw, Truck, type LucideIcon } from "lucide-react";
 import { Bloque, EncabezadoDeSeccion } from "@/components/tienda/Seccion";
-import { ChipsDeDatos, EstadoDeStock, GrillaProductos, TarjetaProducto, agregarYAvisar } from "@/components/tienda/TarjetaProducto";
-import { PreciosDelProducto } from "@/components/tienda/Precio";
+import { ChipsDeDatos, EstadoDeStock, GrillaProductos, TarjetaEsqueleto, TarjetaProducto, agregarYAvisar } from "@/components/tienda/TarjetaProducto";
+import { CuotasBreves, PreciosDelProducto } from "@/components/tienda/Precio";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TablaComparativa } from "@/components/tienda/TablaComparativa";
 import {
   categoriasPlanas,
+  descuentoDe,
   encontrarCategoria,
   fotoDeCategoria,
   fotosPorCategoria,
@@ -29,6 +31,7 @@ import {
   type ProductoPublico,
 } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
+import { MEDIO_CON_CUOTAS, nombreCortoDeMedio, preciosDe } from "@/lib/tienda/precios";
 import { datosClaveConEtiqueta, paresDeFicha } from "@/lib/tienda/ficha";
 import { enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { PortadaDelInicio } from "@/components/tienda/PortadaDestacada";
@@ -262,28 +265,55 @@ function useProductosDeSeccion(raices: CategoriaPublica[] | null, config: Config
   }, [fuente, idsCategoria.join(","), elegidos.join(","), cantidad, config.orden ?? ""]);
 }
 
-/** Una fila que se desliza: flechas en la computadora, arrastre con el dedo en el celular. */
+/** Lo que puede faltar para el borde y que igual cuenta como llegar: el desplazamiento no siempre da justo. */
+const TOLERANCIA = 4;
+
+/**
+ * Una fila que se desliza: flechas en la computadora, arrastre con el dedo en el celular. La pista es una grilla con una
+ * columna por producto y las nueve filas de la tarjeta compartidas, así el nombre, la caja del precio y los botones
+ * quedan a la misma altura en todas aunque un producto esté rebajado y otro no. Cada flecha aparece solo si hay algo de
+ * ese lado: al empezar no está la de los anteriores, que tapaba la primera tarjeta.
+ */
 function CarruselDeProductos({ productos, cargando }: { productos: ProductoPublico[]; cargando: boolean }) {
   const pista = useRef<HTMLDivElement>(null);
+  const [bordes, setBordes] = useState({ alPrincipio: true, alFinal: false });
+  const medir = useCallback(() => {
+    const p = pista.current;
+    if (!p) return;
+    const alPrincipio = p.scrollLeft <= TOLERANCIA;
+    const alFinal = p.scrollLeft + p.clientWidth >= p.scrollWidth - TOLERANCIA;
+    setBordes((b) => (b.alPrincipio === alPrincipio && b.alFinal === alFinal ? b : { alPrincipio, alFinal }));
+  }, []);
+  useEffect(() => {
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [medir, productos.length]);
   const mover = (sentido: -1 | 1) => pista.current?.scrollBy({ left: sentido * pista.current.clientWidth * 0.9, behavior: "smooth" });
   if (cargando && productos.length === 0) return <GrillaProductos productos={[]} cargando cantidadEsqueletos={5} columnas="cinco" />;
   return (
     <div className="relative">
-      <div ref={pista} className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={pista}
+        onScroll={medir}
+        className="grid snap-x snap-mandatory auto-cols-[220px] grid-flow-col gap-x-3 overflow-x-auto scroll-smooth pb-1 [grid-template-rows:repeat(9,auto)] [scrollbar-width:none] sm:auto-cols-[240px] [&::-webkit-scrollbar]:hidden"
+      >
         {productos.map((p) => (
-          <div key={p.id} className="w-[220px] shrink-0 snap-start sm:w-[240px]">
-            <TarjetaProducto producto={p} />
-          </div>
+          <TarjetaProducto key={p.id} producto={p} className="snap-start" />
         ))}
       </div>
       {productos.length > 4 && (
         <>
-          <button type="button" onClick={() => mover(-1)} aria-label="Ver los anteriores" className="absolute -left-3 top-1/3 hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card shadow-md hover:bg-secondary md:flex">
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
-          <button type="button" onClick={() => mover(1)} aria-label="Ver más" className="absolute -right-3 top-1/3 hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card shadow-md hover:bg-secondary md:flex">
-            <ChevronRight className="h-5 w-5" aria-hidden />
-          </button>
+          {!bordes.alPrincipio && (
+            <button type="button" onClick={() => mover(-1)} aria-label="Ver los anteriores" className="absolute -left-3 top-1/3 hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card shadow-md hover:bg-secondary md:flex">
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+            </button>
+          )}
+          {!bordes.alFinal && (
+            <button type="button" onClick={() => mover(1)} aria-label="Ver más" className="absolute -right-3 top-1/3 hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card shadow-md hover:bg-secondary md:flex">
+              <ChevronRight className="h-5 w-5" aria-hidden />
+            </button>
+          )}
         </>
       )}
     </div>
@@ -415,42 +445,164 @@ function ElegidoDeLaSemana({ titulo, productoId }: { titulo: string; productoId?
   );
 }
 
-function BloqueDeComponentes({ raices, seccion }: { raices: CategoriaPublica[] | null; seccion: SeccionDelInicio }) {
-  const nodo = raices ? encontrarCategoria(raices, seccion.config.categoria || "pc-y-componentes") : null;
-  const ids = nodo ? idsConDescendientes(nodo) : [];
-  const productos = useProductosDeSeccion(raices, { ...seccion.config, fuente: seccion.config.fuente === "mano" ? "mano" : "categoria", categoria: nodo?.slug ?? "" });
-  if (!nodo || nodo.cantidad === 0) return null;
-  const hijas = nodo.hijas.filter((h) => h.cantidad > 0);
+/**
+ * Si la sección se dibuja como bloque de categoría (maquetas 1 y 2, elegidas por Nico el 14/12/2026): la de componentes
+ * y las filas de productos de una sola categoría, salgan de la categoría o estén elegidas a mano con una categoría
+ * cargada. Las ofertas, los destacados y las filas con pestañas siguen siendo filas de productos.
+ */
+export function esSeccionDeCategoria(seccion: SeccionDelInicio): boolean {
+  if (seccion.tipo === "componentes") return true;
+  if (seccion.tipo !== "productos" || seccion.config.pestanas) return false;
+  return seccion.config.fuente === "categoria" || (seccion.config.fuente === "mano" && Boolean(seccion.config.categoria));
+}
+
+/** Un producto en una fila: la foto chica a la izquierda y los datos de compra a la derecha (bloque compacto del celular). */
+function FilaDeProducto({ producto }: { producto: ProductoPublico }) {
+  const imagen = imagenPrincipal(producto);
+  const precios = preciosDe(producto);
+  const principal = precios[0];
+  const enCuotas = precios.find((m) => m.id === MEDIO_CON_CUOTAS && m.precio !== null);
+  const hayOferta = typeof producto.precio_lista_ars === "number" && typeof principal?.precio === "number" && producto.precio_lista_ars > principal.precio;
+  // Una rebaja de menos de 1 % se anuncia sin número, como en la tarjeta.
+  const descuento = descuentoDe(producto);
+  return (
+    <li>
+      <Link to={rutaDelProducto(producto)} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-3.5 py-3 transition-colors hover:bg-secondary">
+        <span className="relative flex h-24 items-center justify-center rounded-xl bg-placa-foto">
+          {imagen ? (
+            <FotoDeProducto src={imagen} loading="lazy" className="max-h-[78px] max-w-[82%] object-contain mix-blend-multiply" />
+          ) : (
+            <span className="text-xs text-texto-placa">Sin foto</span>
+          )}
+          {hayOferta && (
+            <span className="absolute left-1.5 top-1.5 z-[1] rounded-chip bg-primary px-[7px] py-0.5 text-[11px] font-bold tabular-nums text-primary-foreground">
+              {descuento >= 1 ? `−${descuento} %` : "Oferta"}
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          {producto.marca && <span className="font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{producto.marca}</span>}
+          <span className="line-clamp-2 text-sm font-medium leading-[1.3]">{producto.nombre}</span>
+          {hayOferta && <span className="mt-0.5 text-xs tabular-nums text-muted-foreground line-through">{formatearPesos(producto.precio_lista_ars as number)}</span>}
+          {principal && principal.precio !== null ? (
+            <span className="leading-tight">
+              <span className="text-lg font-bold tabular-nums">{formatearPesos(principal.precio)}</span>
+              {precios.length > 1 && <span className="text-xs font-semibold"> con {nombreCortoDeMedio(principal).toLowerCase()}</span>}
+            </span>
+          ) : (
+            <span className="text-sm text-muted-foreground">Precio a confirmar</span>
+          )}
+          {enCuotas?.precio ? <CuotasBreves monto={enCuotas.precio} /> : null}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function FilaEsqueleto() {
+  return (
+    <li className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-3.5 py-3">
+      <Skeleton className="h-24 rounded-xl" />
+      <span className="flex flex-col gap-2">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-5 w-28" />
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Una categoría en un recuadro: la franja grafito con el título, la bajada del panel y el enlace a la categoría, y
+ * debajo sus productos. `compacto` (el celular): dos productos en filas, con la foto chica. Si no, tres tarjetas, o seis
+ * si el bloque va solo a todo el ancho. Los productos son los de la sección: de la categoría o elegidos a mano.
+ * En un par, el recuadro toma diez filas del par (la franja y las nueve de las tarjetas) y las comparte con el de al
+ * lado: las franjas, las cajas del precio y los botones de los dos quedan a la misma altura.
+ */
+function PanelDeCategoria({ seccion, raices, compacto = false, solo = false }: { seccion: SeccionDelInicio; raices: CategoriaPublica[] | null; compacto?: boolean; solo?: boolean }) {
+  const config = seccion.config;
+  const esDeComponentes = seccion.tipo === "componentes";
+  const slug = esDeComponentes ? config.categoria || "pc-y-componentes" : (config.categoria ?? "");
+  const nodo = raices && slug ? encontrarCategoria(raices, slug) : null;
+  const mostrar = compacto ? 2 : solo ? 6 : 3;
+  const deProductos: ConfigDeSeccion = esDeComponentes ? { ...config, fuente: config.fuente === "mano" ? "mano" : "categoria", categoria: nodo?.slug ?? "" } : config;
+  const productos = useProductosDeSeccion(raices, { ...deProductos, cantidad: mostrar });
+  if (deProductos.fuente === "categoria" && raices && (!nodo || nodo.cantidad === 0)) return null;
+  if (productos && productos.length === 0) return null;
+  const titulo = seccion.titulo || nodo?.nombre || "";
+  const ver = nodo && nodo.cantidad > 0 ? { texto: nodo.cantidad === 1 ? "Ver el producto" : `Ver los ${nodo.cantidad}`, ruta: `/${nodo.slug}` } : null;
 
   return (
-    <Bloque etiqueta={nodo.nombre}>
-      <EncabezadoDeSeccion titulo={seccion.titulo || nodo.nombre} bajada={seccion.bajada || undefined} enlace={{ texto: `Ver los ${nodo.cantidad} productos`, ruta: `/${nodo.slug}` }} />
-      <div className="flex flex-wrap items-stretch gap-3">
-        <nav aria-label={`Categorías de ${nodo.nombre}`} className="flex max-w-full flex-[1_1_260px] flex-col rounded-2xl border border-border bg-card p-5">
-          <div className="mb-3 flex flex-col gap-2 rounded-xl bg-background p-4">
-            <p className="font-display text-xl font-bold uppercase leading-none">Armá tu PC</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">Elegí pieza por pieza y te mostramos solo lo compatible: socket, memoria, formato y potencia.</p>
-            <Link to="/arma-tu-pc" className="flex h-11 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90">
-              Empezar a armar
+    <section
+      aria-label={titulo}
+      className={cn(
+        "min-w-0 overflow-hidden rounded-2xl border border-border bg-card",
+        compacto || solo ? "flex flex-col" : "grid gap-y-0 [grid-row:span_10] [grid-template-rows:subgrid]",
+      )}
+    >
+      <div className="flex items-center justify-between gap-3 bg-foreground px-3.5 py-3 text-background md:min-h-[72px] md:gap-4 md:px-[18px]">
+        <div className="min-w-0">
+          <h2 className="font-display text-[22px] font-bold uppercase leading-none md:text-[26px]">{titulo}</h2>
+          {seccion.bajada && <p className="mt-1 text-xs leading-snug text-background/75 md:text-[13px]">{seccion.bajada}</p>}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {esDeComponentes && !compacto && (
+            <Link to="/arma-tu-pc" className="whitespace-nowrap rounded-xl border border-background/50 px-3.5 py-[9px] text-sm font-bold transition-colors hover:bg-background/10">
+              Armá tu PC
             </Link>
-          </div>
-          <p className="pb-2.5 text-sm leading-relaxed text-muted-foreground">O mirá cada categoría:</p>
-          <ul className="flex flex-wrap gap-2">
-            {hijas.map((h) => (
-              <li key={h.id}>
-                <Link to={`/${h.slug}`} className="flex h-9 items-center gap-1.5 rounded-chip border border-border px-3 text-[13px] font-medium transition-colors hover:border-input hover:bg-secondary">
-                  {h.nombre}
-                  <span className="tabular-nums text-muted-foreground">{h.cantidad}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="min-w-0 flex-[3_1_600px]">
-          <ProductosDeSeccion productos={productos} config={{ ...seccion.config, cantidad: seccion.config.cantidad ?? 4 }} />
+          )}
+          {ver && (
+            <Link to={ver.ruta} className="whitespace-nowrap rounded-xl bg-background px-3 py-2 text-[13px] font-bold text-foreground transition-colors hover:bg-background/90 md:px-3.5 md:py-[9px] md:text-sm">
+              {ver.texto}
+            </Link>
+          )}
         </div>
       </div>
-    </Bloque>
+      {compacto ? (
+        <ul className="flex flex-col divide-y divide-border">
+          {productos === null ? [0, 1].map((i) => <FilaEsqueleto key={i} />) : productos.slice(0, mostrar).map((p) => <FilaDeProducto key={p.id} producto={p} />)}
+          {esDeComponentes && (
+            <li>
+              <Link to="/arma-tu-pc" className="flex items-center justify-between px-3.5 py-3 text-sm font-bold transition-colors hover:bg-secondary">
+                Armá tu PC pieza por pieza
+                <span aria-hidden>→</span>
+              </Link>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <div className={cn("grid gap-3 p-3.5", solo ? "grid-cols-3 lg:grid-cols-6" : "grid-cols-3 gap-y-0 [grid-row:span_9] [grid-template-rows:subgrid]")}>
+          {productos === null
+            ? Array.from({ length: mostrar }).map((_, i) => <TarjetaEsqueleto key={i} />)
+            : productos.slice(0, mostrar).map((p) => <TarjetaProducto key={p.id} producto={p} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Un bloque de categoría solo y compacto: el del celular, con dos productos en filas (maqueta 1). */
+export function BloqueDeCategoria({ seccion, raices }: { seccion: SeccionDelInicio; raices: CategoriaPublica[] | null }) {
+  // `empty:hidden`: si la categoría no tiene productos el bloque no se dibuja y no deja un hueco entre secciones.
+  return (
+    <div className="container mx-auto px-4 empty:hidden">
+      <PanelDeCategoria seccion={seccion} raices={raices} compacto />
+    </div>
+  );
+}
+
+/**
+ * Los bloques de categoría de a dos, lado a lado desde 1280 px, con tres productos cada uno (maqueta 2). Si queda uno
+ * solo, ocupa todo el ancho y muestra seis. Más angosto, uno debajo del otro.
+ */
+export function ParDeCategorias({ secciones, raices }: { secciones: SeccionDelInicio[]; raices: CategoriaPublica[] | null }) {
+  const solo = secciones.length === 1;
+  return (
+    <div className="container mx-auto grid gap-5 px-4 empty:hidden xl:grid-cols-2 xl:[&>*:only-child]:col-span-2">
+      {secciones.map((s) => (
+        <PanelDeCategoria key={s.id} seccion={s} raices={raices} solo={solo} />
+      ))}
+    </div>
   );
 }
 
@@ -603,11 +755,11 @@ export function SeccionDelInicioVista({
     case "categorias":
       return <QueEstasBuscando raices={raices} fotos={fotos} titulo={seccion.titulo || "Qué estás buscando"} slugs={seccion.config.slugs} />;
     case "productos":
-      return <SeccionDeProductos raices={raices} seccion={seccion} />;
+      return esSeccionDeCategoria(seccion) ? <ParDeCategorias secciones={[seccion]} raices={raices} /> : <SeccionDeProductos raices={raices} seccion={seccion} />;
     case "elegido":
       return <ElegidoDeLaSemana titulo={seccion.titulo || "Elegido de la semana"} productoId={seccion.config.producto_id} />;
     case "componentes":
-      return <BloqueDeComponentes raices={raices} seccion={seccion} />;
+      return <ParDeCategorias secciones={[seccion]} raices={raices} />;
     case "comparador":
       return <Comparador raices={raices} seccion={seccion} />;
     case "por_uso":
