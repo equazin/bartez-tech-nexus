@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SlidersHorizontal, X } from "lucide-react";
 import { GrillaProductos } from "@/components/tienda/TarjetaProducto";
@@ -9,10 +9,12 @@ import {
   aplicarFiltros,
   cantidadDeFiltros,
   escribirSeleccion,
+  estaRebajado,
   facetasDe,
   leerSeleccion,
   marcasDe,
   ordenarProductos,
+  quedanPocas,
   type Faceta,
   type OpcionDeFiltro,
   type SeleccionDeFiltros,
@@ -129,6 +131,8 @@ function ChipsActivos({ seleccion, onCambiar }: { seleccion: SeleccionDeFiltros;
     ...(seleccion.min !== null ? [{ clave: "min", texto: `Desde ${formatearPesos(seleccion.min)}`, quitar: () => ({ ...seleccion, min: null }) }] : []),
     ...(seleccion.max !== null ? [{ clave: "max", texto: `Hasta ${formatearPesos(seleccion.max)}`, quitar: () => ({ ...seleccion, max: null }) }] : []),
     ...(seleccion.soloStock ? [{ clave: "stock", texto: "Solo con stock", quitar: () => ({ ...seleccion, soloStock: false }) }] : []),
+    ...(seleccion.soloOferta ? [{ clave: "oferta", texto: "En oferta", quitar: () => ({ ...seleccion, soloOferta: false }) }] : []),
+    ...(seleccion.soloUltimas ? [{ clave: "ultimas", texto: "Últimas unidades", quitar: () => ({ ...seleccion, soloUltimas: false }) }] : []),
   ];
   if (chips.length === 0) return null;
   return (
@@ -149,6 +153,61 @@ function ChipsActivos({ seleccion, onCambiar }: { seleccion: SeleccionDeFiltros;
         Limpiar filtros
       </button>
     </>
+  );
+}
+
+const MARCAS_RAPIDAS = 5;
+
+function ChipRapido({ activo, onClick, children, rojo = false }: { activo: boolean; onClick: () => void; children: ReactNode; rojo?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      onClick={onClick}
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-chip border px-3.5 text-sm font-bold transition-colors",
+        activo ? "border-foreground bg-foreground text-background" : rojo ? "border-primary bg-card text-primary hover:bg-secondary" : "border-border bg-card hover:border-input",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Filtros rápidos arriba del listado (maqueta 5, elegida por Nico el 14/12/2026): lo rebajado, las últimas unidades y
+ * las marcas con más productos, cada uno con su cantidad, que se aplican y se sacan con un toque. Son los mismos filtros
+ * del panel (viven en la URL): el panel completo sigue al costado. Un filtro que dejaría el listado igual no aparece.
+ * En el celular van en un renglón que se desliza de costado.
+ */
+function FiltrosRapidos({ productos, marcas, seleccion, onCambiar }: { productos: ProductoPublico[]; marcas: OpcionDeFiltro[]; seleccion: SeleccionDeFiltros; onCambiar: (s: SeleccionDeFiltros) => void }) {
+  const rebajados = productos.filter(estaRebajado).length;
+  const ultimas = productos.filter(quedanPocas).length;
+  const conOferta = seleccion.soloOferta || (rebajados > 0 && rebajados < productos.length);
+  const conUltimas = seleccion.soloUltimas || (ultimas > 0 && ultimas < productos.length);
+  const deMarca = marcas.length > 1 ? marcas.slice(0, MARCAS_RAPIDAS) : [];
+  if (!conOferta && !conUltimas && deMarca.length === 0) return null;
+
+  return (
+    <div role="group" aria-label="Filtros rápidos" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <span className="mr-1 hidden shrink-0 font-display text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground sm:inline">Filtros rápidos</span>
+      {conOferta && (
+        <ChipRapido rojo activo={seleccion.soloOferta} onClick={() => onCambiar({ ...seleccion, soloOferta: !seleccion.soloOferta })}>
+          En oferta <span className="font-medium tabular-nums opacity-75">{rebajados}</span>
+        </ChipRapido>
+      )}
+      {conUltimas && (
+        <ChipRapido activo={seleccion.soloUltimas} onClick={() => onCambiar({ ...seleccion, soloUltimas: !seleccion.soloUltimas })}>
+          Últimas unidades <span className="font-medium tabular-nums opacity-75">{ultimas}</span>
+        </ChipRapido>
+      )}
+      {(conOferta || conUltimas) && deMarca.length > 0 && <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" />}
+      {deMarca.map((m) => (
+        <ChipRapido key={m.valor} activo={seleccion.marcas.includes(m.valor)} onClick={() => onCambiar({ ...seleccion, marcas: alternar(seleccion.marcas, m.valor) })}>
+          {m.valor} <span className="font-medium tabular-nums opacity-75">{m.cantidad}</span>
+        </ChipRapido>
+      ))}
+    </div>
   );
 }
 
@@ -200,65 +259,69 @@ export function ListadoFiltrable({ productos, cargando, error, textoVacio = "Tod
   if (!cargando && productos.length === 0) return <p className="py-12 text-muted-foreground">{textoVacio}</p>;
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <button
-        type="button"
-        onClick={() => setVerFiltros((v) => !v)}
-        aria-expanded={verFiltros}
-        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-input text-sm font-bold lg:hidden"
-      >
-        <SlidersHorizontal className="h-4 w-4" aria-hidden />
-        {verFiltros ? "Ocultar filtros" : activos > 0 ? `Filtros (${activos})` : "Filtros"}
-      </button>
-      <aside aria-label="Filtros" className={cn("w-full lg:block lg:w-[260px] lg:shrink-0", verFiltros ? "block" : "hidden")}>
-        <PanelDeFiltros seleccion={seleccion} marcas={marcas} facetas={facetas} onCambiar={cambiar} />
-      </aside>
+    <div className="flex flex-col gap-4">
+      {/* Mientras cargan, el renglón de los filtros rápidos guarda su lugar: la grilla no baja cuando aparecen. */}
+      {cargando ? <div aria-hidden className="h-9" /> : <FiltrosRapidos productos={productos} marcas={marcas} seleccion={seleccion} onCambiar={cambiar} />}
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <button
+          type="button"
+          onClick={() => setVerFiltros((v) => !v)}
+          aria-expanded={verFiltros}
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-input text-sm font-bold lg:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          {verFiltros ? "Ocultar filtros" : activos > 0 ? `Filtros (${activos})` : "Filtros"}
+        </button>
+        <aside aria-label="Filtros" className={cn("w-full lg:block lg:w-[260px] lg:shrink-0", verFiltros ? "block" : "hidden")}>
+          <PanelDeFiltros seleccion={seleccion} marcas={marcas} facetas={facetas} onCambiar={cambiar} />
+        </aside>
 
-      <section aria-label="Resultados" className="flex min-w-0 flex-1 flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold">{cargando ? (cantidadEsperada === undefined ? "Cargando" : textoDeCantidad(cantidadEsperada)) : textoDeCantidad(filtrados.length)}</span>
-            <ChipsActivos seleccion={seleccion} onCambiar={cambiar} />
+        <section aria-label="Resultados" className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold">{cargando ? (cantidadEsperada === undefined ? "Cargando" : textoDeCantidad(cantidadEsperada)) : textoDeCantidad(filtrados.length)}</span>
+              <ChipsActivos seleccion={seleccion} onCambiar={cambiar} />
+            </div>
+            <label className="flex items-center gap-2.5 text-sm text-muted-foreground">
+              Ordenar por
+              <select
+                value={orden}
+                onChange={(e) => cambiarOrden(e.target.value)}
+                className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {ORDENES.filter((o) => o.valor !== "descuento" || orden === "descuento" || productos.some((p) => p.oferta)).map((o) => (
+                  <option key={o.valor} value={o.valor}>
+                    {o.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          <label className="flex items-center gap-2.5 text-sm text-muted-foreground">
-            Ordenar por
-            <select
-              value={orden}
-              onChange={(e) => cambiarOrden(e.target.value)}
-              className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {ORDENES.filter((o) => o.valor !== "descuento" || orden === "descuento" || productos.some((p) => p.oferta)).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.etiqueta}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
 
-        {!cargando && filtrados.length === 0 ? (
-          <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-card p-8">
-            <p className="text-lg font-bold">No encontramos esa combinación</p>
-            <p className="text-sm text-muted-foreground">Probá quitar un filtro o ampliar el rango de precio.</p>
-            <button type="button" onClick={() => cambiar(SIN_FILTROS)} className="h-11 rounded-xl border border-foreground px-5 text-sm font-bold hover:bg-secondary">
-              Quitar los filtros
-            </button>
-          </div>
-        ) : (
-          <GrillaProductos productos={filtrados.slice(0, visibles)} cargando={cargando} cantidadEsqueletos={8} columnas="con-filtros" conComparar />
-        )}
+          {!cargando && filtrados.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-card p-8">
+              <p className="text-lg font-bold">No encontramos esa combinación</p>
+              <p className="text-sm text-muted-foreground">Probá quitar un filtro o ampliar el rango de precio.</p>
+              <button type="button" onClick={() => cambiar(SIN_FILTROS)} className="h-11 rounded-xl border border-foreground px-5 text-sm font-bold hover:bg-secondary">
+                Quitar los filtros
+              </button>
+            </div>
+          ) : (
+            <GrillaProductos productos={filtrados.slice(0, visibles)} cargando={cargando} cantidadEsqueletos={8} columnas="con-filtros" conComparar />
+          )}
 
-        {filtrados.length > visibles && (
-          <div className="flex flex-col items-center gap-2 pt-2">
-            <span className="text-sm text-muted-foreground">
-              Mostrando {visibles} de {filtrados.length}
-            </span>
-            <button type="button" onClick={() => setVisibles((v) => v + POR_PAGINA)} className="h-11 rounded-xl border border-foreground px-6 text-sm font-bold hover:bg-secondary">
-              Ver más productos
-            </button>
-          </div>
-        )}
-      </section>
+          {filtrados.length > visibles && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <span className="text-sm text-muted-foreground">
+                Mostrando {visibles} de {filtrados.length}
+              </span>
+              <button type="button" onClick={() => setVisibles((v) => v + POR_PAGINA)} className="h-11 rounded-xl border border-foreground px-6 text-sm font-bold hover:bg-secondary">
+                Ver más productos
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

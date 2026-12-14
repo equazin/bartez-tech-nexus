@@ -1,0 +1,28 @@
+import { cn } from "@/lib/utils";
+
+interface Props {
+  titulo: string;
+  bajada?: string | null;
+  /** Cuántos productos hay; sin el dato todavía, el número ocupa su lugar sin verse y nada salta cuando llega. */
+  cantidad?: number;
+}
+
+/**
+ * La cabecera de un listado (categoría, ofertas, nuevos ingresos) en la franja grafito de los bloques del inicio: el
+ * título, la bajada y la cantidad de productos a la derecha (maqueta 5, elegida por Nico el 14/12/2026). En el celular
+ * la bajada se corta en dos renglones para que la franja no empuje el listado fuera de la pantalla.
+ */
+export function FranjaDeListado({ titulo, bajada, cantidad }: Props) {
+  return (
+    <div className="flex items-end justify-between gap-4 rounded-2xl bg-foreground px-5 py-5 text-background md:gap-8 md:px-7 md:py-6">
+      <div className="flex min-w-0 max-w-[760px] flex-col gap-2">
+        <h1 className="font-display text-[30px] font-bold uppercase leading-none md:text-[44px]">{titulo}</h1>
+        {bajada && <p className="line-clamp-2 text-sm leading-relaxed text-background/75 md:line-clamp-none md:text-[15px]">{bajada}</p>}
+      </div>
+      <p className={cn("flex shrink-0 flex-col items-end leading-none", cantidad === undefined && "invisible")} aria-hidden={cantidad === undefined || undefined}>
+        <span className="font-display text-[26px] font-bold tabular-nums md:text-[34px]">{cantidad ?? 0}</span>
+        <span className="mt-1 text-xs text-background/75 md:text-[13px]">{cantidad === 1 ? "producto" : "productos"}</span>
+      </p>
+    </div>
+  );
+}

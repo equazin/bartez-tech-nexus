@@ -6,6 +6,7 @@ import { Tienda } from "@/components/tienda/Tienda";
 import { MigasDePan } from "@/components/tienda/MigasDePan";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { ListadoFiltrable } from "@/components/tienda/ListadoFiltrable";
+import { FranjaDeListado } from "@/components/tienda/FranjaDeListado";
 import { PreguntasFrecuentes } from "@/components/tienda/PreguntasFrecuentes";
 import {
   categoriasConocidas,
@@ -108,23 +109,18 @@ export default function Categoria() {
       <div className="container mx-auto flex flex-col gap-5 px-4 pb-6 pt-5">
         <MigasDePan migas={migas.map((m, i) => (i === migas.length - 1 ? { nombre: m.nombre } : { nombre: m.nombre, ruta: `/${m.slug}` }))} />
 
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <div className="flex max-w-[720px] flex-col gap-2">
-            <h1 className="font-display text-[36px] font-bold uppercase leading-none md:text-[44px]">{nodo?.nombre ?? "Categoría"}</h1>
-            {nodo?.descripcion && <p className="text-base leading-relaxed text-muted-foreground">{nodo.descripcion}</p>}
-          </div>
-          {/* Mientras cargan los productos dice la cantidad que trae la categoría; sin ese dato ocupa su lugar sin verse.
-              En el celular va en un renglón propio: si apareciera después, correría todo lo de abajo. */}
-          <span className={cn("text-[15px] text-muted-foreground", cantidad === undefined && "invisible")} aria-hidden={cantidad === undefined || undefined}>
-            {cantidad === 1 ? "1 producto" : `${cantidad ?? 0} productos`}
-          </span>
-        </div>
+        {/* Mientras cargan los productos dice la cantidad que trae la categoría; sin ese dato ocupa su lugar sin verse. */}
+        <FranjaDeListado titulo={nodo?.nombre ?? "Categoría"} bajada={nodo?.descripcion} cantidad={cantidad} />
 
+        {/* En el celular las subcategorías se deslizan de costado en un renglón; desde 640 px bajan en varios. */}
         {accesos.lista.length > 0 && (
-          <ul className="flex flex-wrap gap-2.5" aria-label="Subcategorías">
+          <ul className="-mx-4 flex gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Subcategorías">
             {accesos.madre && (
-              <li>
-                <Link to={`/${accesos.madre.slug}`} className="flex h-[52px] items-center rounded-chip border border-border bg-card px-[18px] text-[15px] font-bold hover:border-input">
+              <li className="shrink-0">
+                <Link
+                  to={`/${accesos.madre.slug}`}
+                  className="flex h-11 items-center whitespace-nowrap rounded-chip border border-border bg-card px-[18px] text-[15px] font-bold hover:border-input sm:h-[52px]"
+                >
                   Todo {accesos.madre.nombre.toLowerCase()}
                 </Link>
               </li>
@@ -133,17 +129,17 @@ export default function Categoria() {
               const activa = c.id === nodo?.id;
               const foto = fotoDeCategoria(c, fotos);
               return (
-                <li key={c.id}>
+                <li key={c.id} className="shrink-0">
                   <Link
                     to={`/${c.slug}`}
                     aria-current={activa ? "page" : undefined}
                     className={cn(
-                      "flex h-[52px] items-center gap-2.5 rounded-chip border pl-2 pr-[18px] text-[15px] font-bold transition-colors",
+                      "flex h-11 items-center gap-2.5 whitespace-nowrap rounded-chip border pl-1.5 pr-4 text-[15px] font-bold transition-colors sm:h-[52px] sm:pl-2 sm:pr-[18px]",
                       activa ? "border-foreground bg-foreground text-background" : "border-border bg-card hover:border-input",
                     )}
                   >
-                    <span className="flex h-[38px] w-[38px] items-center justify-center overflow-hidden rounded-full bg-placa-foto">
-                      {foto && <FotoDeProducto src={foto} loading="lazy" className="h-[30px] w-[30px] object-contain mix-blend-multiply" />}
+                    <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-placa-foto sm:h-[38px] sm:w-[38px]">
+                      {foto && <FotoDeProducto src={foto} loading="lazy" className="h-6 w-6 object-contain mix-blend-multiply sm:h-[30px] sm:w-[30px]" />}
                     </span>
                     {c.nombre}
                     <span className="font-medium tabular-nums opacity-75">{c.cantidad}</span>

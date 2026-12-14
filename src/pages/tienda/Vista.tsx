@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Tienda } from "@/components/tienda/Tienda";
 import { MigasDePan } from "@/components/tienda/MigasDePan";
 import { ListadoFiltrable } from "@/components/tienda/ListadoFiltrable";
+import { FranjaDeListado } from "@/components/tienda/FranjaDeListado";
 import { PreguntasFrecuentes } from "@/components/tienda/PreguntasFrecuentes";
 import { listarProductos, type ProductoPublico } from "@/lib/tienda/catalogo";
 import { usarSeo } from "@/lib/tienda/seo";
@@ -54,10 +55,7 @@ export default function Vista({ tipo }: { tipo: TipoDeVista }) {
     <Tienda>
       <div className="container mx-auto flex flex-col gap-5 px-4 pb-6 pt-5">
         <MigasDePan migas={[{ nombre: textos.titulo }]} />
-        <div className="flex max-w-[720px] flex-col gap-2">
-          <h1 className="font-display text-[36px] font-bold uppercase leading-none md:text-[44px]">{textos.titulo}</h1>
-          <p className="text-base leading-relaxed text-muted-foreground">{textos.bajada}</p>
-        </div>
+        <FranjaDeListado titulo={textos.titulo} bajada={textos.bajada} cantidad={cargando || error ? undefined : productos.length} />
         <ListadoFiltrable productos={productos} cargando={cargando} error={error} textoVacio={textos.vacio} ordenInicial={tipo === "nuevos" ? "nuevos" : "descuento"} />
       </div>
       <PreguntasFrecuentes />

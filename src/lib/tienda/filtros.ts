@@ -23,6 +23,9 @@ export interface SeleccionDeFiltros {
   min: number | null;
   max: number | null;
   soloStock: boolean;
+  /** Filtros rápidos de arriba del listado: solo lo rebajado y solo las últimas unidades. */
+  soloOferta: boolean;
+  soloUltimas: boolean;
 }
 
 /** Las claves de la ficha que pueden ser filtro, en el orden en que se muestran. */
@@ -65,6 +68,13 @@ function contar(valores: Array<string | null>): OpcionDeFiltro[] {
     .sort((a, b) => a.valor.localeCompare(b.valor, "es", { numeric: true }));
 }
 
+/** Rebajado: con un precio anterior más alto que el de hoy (lo que la tarjeta muestra tachado). */
+export const estaRebajado = (p: Pick<ProductoPublico, "precio_final_ars" | "precio_lista_ars">): boolean =>
+  typeof p.precio_lista_ars === "number" && typeof p.precio_final_ars === "number" && p.precio_lista_ars > p.precio_final_ars;
+
+/** Con stock, pero de las últimas unidades. */
+export const quedanPocas = (p: Pick<ProductoPublico, "hay_stock" | "pocas_unidades">): boolean => p.hay_stock && Boolean(p.pocas_unidades);
+
 export function marcasDe(productos: ProductoPublico[]): OpcionDeFiltro[] {
   return contar(productos.map((p) => p.marca)).sort((a, b) => b.cantidad - a.cantidad || a.valor.localeCompare(b.valor, "es"));
 }
@@ -86,6 +96,8 @@ export function facetasDe(productos: ProductoPublico[]): Faceta[] {
 export function aplicarFiltros(productos: ProductoPublico[], seleccion: SeleccionDeFiltros): ProductoPublico[] {
   return productos.filter((p) => {
     if (seleccion.soloStock && !p.hay_stock) return false;
+    if (seleccion.soloOferta && !estaRebajado(p)) return false;
+    if (seleccion.soloUltimas && !quedanPocas(p)) return false;
     if (seleccion.marcas.length > 0 && !seleccion.marcas.includes(p.marca ?? "")) return false;
     const precio = p.precio_final_ars;
     if (seleccion.min !== null && (precio === null || precio < seleccion.min)) return false;
@@ -146,6 +158,8 @@ export function leerSeleccion(parametros: URLSearchParams): SeleccionDeFiltros {
     min: numero(parametros.get("min")),
     max: numero(parametros.get("max")),
     soloStock: parametros.get("stock") === "1",
+    soloOferta: parametros.get("oferta") === "1",
+    soloUltimas: parametros.get("ultimas") === "1",
   };
 }
 
@@ -153,7 +167,7 @@ export function leerSeleccion(parametros: URLSearchParams): SeleccionDeFiltros {
 export function escribirSeleccion(base: URLSearchParams, seleccion: SeleccionDeFiltros): URLSearchParams {
   const siguiente = new URLSearchParams();
   base.forEach((valor, clave) => {
-    if (clave.startsWith(PREFIJO) || ["marca", "min", "max", "stock"].includes(clave)) return;
+    if (clave.startsWith(PREFIJO) || ["marca", "min", "max", "stock", "oferta", "ultimas"].includes(clave)) return;
     siguiente.set(clave, valor);
   });
   if (seleccion.marcas.length > 0) siguiente.set("marca", seleccion.marcas.join(SEPARADOR));
@@ -163,6 +177,8 @@ export function escribirSeleccion(base: URLSearchParams, seleccion: SeleccionDeF
   if (seleccion.min !== null) siguiente.set("min", String(seleccion.min));
   if (seleccion.max !== null) siguiente.set("max", String(seleccion.max));
   if (seleccion.soloStock) siguiente.set("stock", "1");
+  if (seleccion.soloOferta) siguiente.set("oferta", "1");
+  if (seleccion.soloUltimas) siguiente.set("ultimas", "1");
   return siguiente;
 }
 
@@ -172,8 +188,10 @@ export function cantidadDeFiltros(seleccion: SeleccionDeFiltros): number {
     Object.values(seleccion.facetas).reduce((s, v) => s + v.length, 0) +
     (seleccion.min !== null ? 1 : 0) +
     (seleccion.max !== null ? 1 : 0) +
-    (seleccion.soloStock ? 1 : 0)
+    (seleccion.soloStock ? 1 : 0) +
+    (seleccion.soloOferta ? 1 : 0) +
+    (seleccion.soloUltimas ? 1 : 0)
   );
 }
 
-export const SIN_FILTROS: SeleccionDeFiltros = { marcas: [], facetas: {}, min: null, max: null, soloStock: false };
+export const SIN_FILTROS: SeleccionDeFiltros = { marcas: [], facetas: {}, min: null, max: null, soloStock: false, soloOferta: false, soloUltimas: false };
