@@ -8,7 +8,7 @@ import { descuentoDe, imagenPrincipal, rutaDelProducto, type ProductoPublico } f
 import { alternarComparacion, useComparador } from "@/lib/tienda/comparador";
 import { datosClave } from "@/lib/tienda/ficha";
 import { cn } from "@/lib/utils";
-import { PreciosDelProducto } from "./Precio";
+import { partesDelPrecioDeTarjeta } from "./Precio";
 
 export function EstadoDeStock({ producto, className }: { producto: Pick<ProductoPublico, "hay_stock" | "pocas_unidades">; className?: string }) {
   if (!producto.hay_stock) return <span className={cn("text-[13px] text-muted-foreground", className)}>Sin stock</span>;
@@ -67,9 +67,17 @@ interface PropsDeTarjeta {
   producto: ProductoPublico;
   /** Muestra el botón para sumarlo al comparador (listados de categoría y búsqueda). */
   conComparar?: boolean;
+  className?: string;
 }
 
-export function TarjetaProducto({ producto, conComparar = false }: PropsDeTarjeta) {
+/**
+ * Una tarjeta de producto. Tiene nueve filas (foto, marca, nombre, datos, precio anterior, caja del precio, cuotas,
+ * otros medios y botones) y ocupa nueve filas de la grilla que la contiene, compartidas con sus vecinas (`subgrid`):
+ * cada fila mide lo que la más alta de la hilera, así las partes de todas las tarjetas quedan a la misma altura aunque
+ * un nombre ocupe un renglón y otro dos, o un producto esté rebajado y otro no (pedido de Nico del 14/12/2026). La
+ * grilla que la contiene no necesita nada especial; el carrusel del inicio fija sus nueve filas.
+ */
+export function TarjetaProducto({ producto, conComparar = false, className }: PropsDeTarjeta) {
   const imagen = imagenPrincipal(producto);
   const ruta = rutaDelProducto(producto);
   const comparando = useComparador().some((p) => p.id === producto.id);
@@ -79,7 +87,16 @@ export function TarjetaProducto({ producto, conComparar = false }: PropsDeTarjet
   const descuento = descuentoDe(producto);
 
   return (
-    <article className={cn("flex min-w-0 flex-col gap-2.5 rounded-2xl border bg-card p-3 transition-colors hover:border-input", comparando ? "border-foreground" : "border-border")}>
+    <article
+      className={cn(
+        // Sin soporte de subgrid, la tarjeta sigue siendo una columna: las filas quedan una debajo de la otra. `relative`:
+        // lo que va posicionado adentro (el texto para lectores de pantalla del precio) se recorta con el carrusel.
+        // `grid-cols-1`: la única columna mide lo que la tarjeta; sin eso, un dato largo la ensancha y la tarjeta se sale.
+        "relative grid min-w-0 grid-cols-1 gap-y-0 rounded-2xl border bg-card p-3 transition-colors [grid-row:span_9] [grid-template-rows:subgrid] hover:border-input",
+        comparando ? "border-foreground" : "border-border",
+        className,
+      )}
+    >
       <div className="relative">
         <Link
           to={ruta}
@@ -99,18 +116,19 @@ export function TarjetaProducto({ producto, conComparar = false }: PropsDeTarjet
         </div>
       </div>
 
-      {producto.marca && <p className="font-display text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{producto.marca}</p>}
-      <h3 className="min-h-[38px] text-sm font-medium leading-[1.35]">
+      {/* Cada fila va siempre, aunque esté vacía: si faltara una, las de abajo se correrían a la fila de otra parte. */}
+      <p className="mt-2.5 font-display text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{producto.marca}</p>
+      <h3 className="mt-1.5 min-h-[38px] text-sm font-medium leading-[1.35]">
         <Link to={ruta} className="line-clamp-2 hover:underline">
           {producto.nombre}
         </Link>
       </h3>
-      <ChipsDeDatos datos={datos} />
+      {datos.length > 0 ? <ChipsDeDatos datos={datos} className="mt-2 self-start" /> : <span aria-hidden />}
 
-      <PreciosDelProducto producto={producto} className="mt-auto pt-1" />
+      {partesDelPrecioDeTarjeta(producto)}
 
       {conComparar ? (
-        <div className="flex flex-col gap-2">
+        <div className="mt-3 flex flex-col justify-end gap-2">
           <EstadoDeStock producto={producto} />
           {/* En una tarjeta angosta (dos por fila en el celular) los dos botones no entran lado a lado: pasan a ir uno
               debajo del otro, a todo el ancho, en vez de apretarse hasta cortar el texto. */}
@@ -139,7 +157,7 @@ export function TarjetaProducto({ producto, conComparar = false }: PropsDeTarjet
         </div>
       ) : (
         // El stock arriba y el botón a todo el ancho: en tarjetas angostas no se aprietan uno contra el otro.
-        <div className="flex flex-col gap-2">
+        <div className="mt-3 flex flex-col justify-end gap-2">
           <EstadoDeStock producto={producto} className="whitespace-nowrap" />
           <button
             type="button"
