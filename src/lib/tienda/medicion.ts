@@ -23,8 +23,6 @@ const CUENTAS: {
 const MONEDA = "ARS";
 const CLAVE_DEL_PERMISO = "teqo:cookies";
 const EVENTO_DE_ABRIR_AVISO = "teqo:aviso-de-cookies";
-/** Se avisa cada vez que se acepta o se rechaza: lo que depende del permiso (el widget de Trustpilot) se entera sin recargar. */
-const EVENTO_DE_PERMISO = "teqo:permiso-de-cookies";
 const ESTADOS_PAGADOS = ["pagado", "preparando", "enviado", "entregado"];
 const ESTADO_SIN_PAGAR = "pendiente_pago";
 const MEDIO_QUE_SE_PAGA_DESPUES = "transferencia";
@@ -182,7 +180,6 @@ export function decidirCookies(acepta: boolean): void {
   } catch {
     // Sin almacenamiento la decisión vale para esta visita.
   }
-  window.dispatchEvent(new Event(EVENTO_DE_PERMISO));
   if (acepta) {
     activar();
     return;
@@ -200,11 +197,6 @@ export function abrirAvisoDeCookies(): void {
 export function escucharAvisoDeCookies(alAbrir: () => void): () => void {
   window.addEventListener(EVENTO_DE_ABRIR_AVISO, alAbrir);
   return () => window.removeEventListener(EVENTO_DE_ABRIR_AVISO, alAbrir);
-}
-
-export function escucharPermisoDeCookies(alCambiar: () => void): () => void {
-  window.addEventListener(EVENTO_DE_PERMISO, alCambiar);
-  return () => window.removeEventListener(EVENTO_DE_PERMISO, alCambiar);
 }
 
 type ProductoMedido = Pick<ProductoPublico, "id" | "nombre"> & Partial<Pick<ProductoPublico, "sku" | "marca" | "categoria_nombre" | "precio_final_ars">>;
