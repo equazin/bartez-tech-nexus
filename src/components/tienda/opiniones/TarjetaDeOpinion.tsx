@@ -9,9 +9,11 @@ interface Props {
   mostrarCompro?: boolean;
   /**
    * "lista": la tarjeta con borde de la ficha del producto y de la página de opiniones, con la fecha arriba.
-   * "franja": la del inicio, sobre fondo gris y con los datos de la compra al pie.
+   * "franja": sobre fondo gris y con los datos de la compra al pie.
+   * "carrusel": la del inicio, con borde, el texto cortado a cuatro líneas y sin la respuesta del equipo, que se lee
+   * entera en /opiniones.
    */
-  variante?: "lista" | "franja";
+  variante?: "lista" | "franja" | "carrusel";
   className?: string;
 }
 
@@ -54,6 +56,27 @@ export function TarjetaDeOpinion({ opinion, mostrarCompro = false, variante = "l
   const compro = mostrarCompro ? opinion.compro : null;
   const editada = opinion.editada ? <p className="text-[13px] text-muted-foreground">Editada por Teqo para quitar datos personales.</p> : null;
   const respuesta = opinion.respuesta ? <Respuesta respuesta={opinion.respuesta} respondidaEn={opinion.respondidaEn} sobreGris={variante === "franja"} /> : null;
+
+  if (variante === "carrusel") {
+    return (
+      <article className={cn("flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5", className)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Estrellas valor={opinion.estrellas} className="text-base" />
+          {fecha && <span className="text-[13px] text-muted-foreground">{fecha}</span>}
+        </div>
+        {opinion.titulo && <h3 className="font-bold">{opinion.titulo}</h3>}
+        {opinion.texto && <p className="line-clamp-4 whitespace-pre-line break-words text-[15px]">{opinion.texto}</p>}
+        {editada}
+        <div className="mt-auto flex flex-col gap-0.5 pt-1 text-[13px]">
+          <strong>{opinion.firma}</strong>
+          <span className="flex">
+            <CompraVerificada mes={null} conIcono />
+          </span>
+          {compro && <span className="truncate text-muted-foreground">Compró: {compro}</span>}
+        </div>
+      </article>
+    );
+  }
 
   if (variante === "franja") {
     return (
