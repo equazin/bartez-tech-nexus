@@ -19,7 +19,7 @@ export function FichaTecnica({ producto }: { producto: ProductoPublico }) {
   if (grupos.length === 0) return null;
 
   return (
-    <section id="especificaciones" className="flex scroll-mt-6 flex-col gap-4">
+    <section id="especificaciones" className="flex scroll-mt-24 flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-display text-[26px] font-bold uppercase">Especificaciones</h2>
         <p className="text-[13px] text-muted-foreground">Datos del fabricante, informados por el mayorista.</p>

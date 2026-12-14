@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CreditCard, Cpu, Minus, Plus, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,14 +7,19 @@ import { MigasDePan, type Miga } from "@/components/tienda/MigasDePan";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { Galeria } from "@/components/tienda/Galeria";
 import { FichaTecnica, parrafos } from "@/components/tienda/FichaTecnica";
-import { PreciosDelProducto } from "@/components/tienda/Precio";
+import { CuotasBreves, PreciosDelProducto } from "@/components/tienda/Precio";
+import { FotoDeProducto } from "@/components/tienda/FotoDeProducto";
 import { SumasPuntos } from "@/components/tienda/SumasPuntos";
 import { Bloque, EncabezadoDeSeccion } from "@/components/tienda/Seccion";
-import { EstadoDeStock, GrillaProductos, agregarYAvisar, compararYAvisar } from "@/components/tienda/TarjetaProducto";
+import { EstadoDeStock, GrillaProductos, agregarSinAviso, agregarYAvisar, compararYAvisar } from "@/components/tienda/TarjetaProducto";
 import { CalificacionDelProducto } from "@/components/tienda/opiniones/CalificacionDelProducto";
 import { CalificacionDeLaTienda } from "@/components/tienda/opiniones/CalificacionDeLaTienda";
 import { OpinionesDelProducto } from "@/components/tienda/opiniones/OpinionesDelProducto";
-import { encontrarCategoria, imagenesDe, listarCategorias, obtenerProducto, rutaDeCategoria, type ProductoPublico } from "@/lib/tienda/catalogo";
+import { encontrarCategoria, imagenPrincipal, imagenesDe, listarCategorias, obtenerProducto, rutaDeCategoria, type ProductoPublico } from "@/lib/tienda/catalogo";
+import { marcarBarraDeCompra } from "@/lib/tienda/barrasFijas";
+import { formatearPesos } from "@/lib/tienda/dinero";
+import { useEsCelular } from "@/lib/tienda/pantalla";
+import { MEDIO_CON_CUOTAS, medioEnFrase, preciosDe } from "@/lib/tienda/precios";
 import { useComparador } from "@/lib/tienda/comparador";
 import { cotizarEnvio, resumenDelEnvio, type CotizacionDeEnvio } from "@/lib/tienda/envios";
 import { datosClaveConEtiqueta, esNotebook, paresDeFicha, valorDe } from "@/lib/tienda/ficha";
@@ -25,14 +30,120 @@ import { leerOpinionesDelProducto, type OpinionesDelProducto as DatosDeOpiniones
 import { ETIQUETA_DE_PRUEBA, datosDelProducto, usarDatosEstructurados, usarNoIndexar, usarSeo } from "@/lib/tienda/seo";
 import { cn } from "@/lib/utils";
 
+/** Si el elemento ya quedó arriba, fuera de la pantalla: el visitante bajó más allá de él. */
+function useYaPasado(ref: RefObject<HTMLElement>): boolean {
+  const [pasado, setPasado] = useState(false);
+  useEffect(() => {
+    const elemento = ref.current;
+    if (!elemento || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(([entrada]) => setPasado(!entrada.isIntersecting && entrada.boundingClientRect.bottom <= 0));
+    observador.observe(elemento);
+    return () => observador.disconnect();
+  }, [ref]);
+  return pasado;
+}
+
+interface PropsDeBarra {
+  producto: ProductoPublico;
+  cantidad: number;
+  visible: boolean;
+  alAgregar: () => void;
+  alComprar: () => void;
+}
+
+/**
+ * La barra de compra fija (maqueta 2, elegida por Nico el 14/12/2026): aparece cuando la caja de compra queda arriba,
+ * fuera de la pantalla, y se va al volver a ella. En la compu va arriba, en el lugar del encabezado compacto, con la
+ * foto, el nombre, el precio y los dos botones; en el celular va abajo, con el precio, las cuotas y "Agregar". En el
+ * celular no aparece con la bandeja del comparador abierta, que ocupa ese lugar. Usa la cantidad elegida en la caja.
+ */
+function BarraDeCompra({ producto, cantidad, visible, alAgregar, alComprar }: PropsDeBarra) {
+  const celular = useEsCelular();
+  const hayComparacion = useComparador().length > 0;
+  const mostrar = visible && !(celular && hayComparacion);
+
+  useEffect(() => {
+    marcarBarraDeCompra(mostrar);
+  }, [mostrar]);
+  useEffect(() => () => marcarBarraDeCompra(false), []);
+
+  const precios = preciosDe(producto);
+  const principal = precios[0];
+  if (!principal || principal.precio === null) return null;
+  const enCuotas = precios.find((m) => m.id === MEDIO_CON_CUOTAS && m.precio !== null);
+  const conMedio = precios.length > 1 ? `con ${medioEnFrase(principal)}` : "precio final con IVA";
+  const foto = imagenPrincipal(producto);
+  const agregar = cantidad > 1 ? `Agregar ${cantidad}` : "Agregar";
+
+  return (
+    <div
+      role="region"
+      aria-label="Compra rápida"
+      aria-hidden={!mostrar || undefined}
+      className={cn(
+        "fixed inset-x-0 z-40 border-border bg-card transition-[transform,visibility] duration-200",
+        celular ? "bottom-0 border-t pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_32px_rgba(0,0,0,0.12)]" : "top-0 border-b shadow-[0_12px_32px_rgba(0,0,0,0.12)]",
+        mostrar ? "visible translate-y-0" : celular ? "invisible translate-y-full" : "invisible -translate-y-full",
+      )}
+    >
+      {celular ? (
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="flex flex-wrap items-baseline gap-x-1.5">
+              <span className="text-xl font-bold leading-tight tabular-nums">{formatearPesos(principal.precio)}</span>
+              <span className="text-xs text-muted-foreground">{conMedio}</span>
+            </p>
+            {enCuotas?.precio && <CuotasBreves monto={enCuotas.precio} />}
+          </div>
+          <button type="button" onClick={alAgregar} className="h-12 shrink-0 rounded-xl bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90">
+            {agregar}
+          </button>
+        </div>
+      ) : (
+        <div className="container mx-auto flex items-center gap-4 px-4 py-2.5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-placa-foto">
+            {foto && <FotoDeProducto src={foto} alt="" className="h-10 w-10 object-contain mix-blend-multiply" />}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="truncate text-[15px] font-bold">{producto.nombre}</p>
+            <EstadoDeStock producto={producto} />
+          </div>
+          {enCuotas?.precio && (
+            <span className="hidden shrink-0 xl:block">
+              <CuotasBreves monto={enCuotas.precio} />
+            </span>
+          )}
+          <p className="flex shrink-0 items-baseline gap-2 rounded-xl bg-foreground px-3.5 py-2.5 text-background">
+            <span className="text-[22px] font-bold leading-none tabular-nums">{formatearPesos(principal.precio)}</span>
+            <span className="text-xs font-semibold text-background/80">{conMedio}</span>
+          </p>
+          <button type="button" onClick={alComprar} className="hidden h-11 shrink-0 rounded-xl border border-foreground px-5 text-sm font-bold hover:bg-secondary lg:block">
+            Comprar ahora
+          </button>
+          <button type="button" onClick={alAgregar} className="h-11 shrink-0 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90">
+            {agregar} al carrito
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CajaDeCompra({ producto }: { producto: ProductoPublico }) {
   const navigate = useNavigate();
   const [cantidad, setCantidad] = useState(1);
   const comparando = useComparador().some((p) => p.id === producto.id);
   const disponible = producto.hay_stock && producto.precio_final_ars !== null;
+  const caja = useRef<HTMLDivElement>(null);
+  const pasada = useYaPasado(caja);
+  const comprarAhora = () => {
+    agregarSinAviso(producto, cantidad);
+    navigate("/carrito");
+  };
 
   return (
-    <div className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-5">
+    <div ref={caja} className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-5">
+      {disponible && <BarraDeCompra producto={producto} cantidad={cantidad} visible={pasada} alAgregar={() => agregarYAvisar(producto, cantidad)} alComprar={comprarAhora} />}
       <PreciosDelProducto producto={producto} tamano="ficha" />
       {producto.precio_final_ars !== null && <SumasPuntos monto={producto.precio_final_ars * cantidad} prefijo="Sumás desde" />}
       <EstadoDeStock producto={producto} className="text-sm" />
@@ -71,10 +182,7 @@ function CajaDeCompra({ producto }: { producto: ProductoPublico }) {
         <button
           type="button"
           disabled={!disponible}
-          onClick={() => {
-            agregarYAvisar(producto, cantidad);
-            navigate("/carrito");
-          }}
+          onClick={comprarAhora}
           className="h-11 flex-[1_1_160px] rounded-xl border border-foreground text-sm font-bold hover:bg-secondary disabled:cursor-not-allowed disabled:border-border disabled:text-muted-foreground"
         >
           Comprar ahora
@@ -398,7 +506,7 @@ export default function Producto() {
         <FichaTecnica producto={producto} />
 
         {descripcion.length > 0 && (
-          <section id="descripcion" className="flex scroll-mt-6 flex-col gap-3">
+          <section id="descripcion" className="flex scroll-mt-24 flex-col gap-3">
             <h2 className="font-display text-[26px] font-bold uppercase">Descripción</h2>
             <div className="flex max-w-3xl flex-col gap-3 text-base leading-relaxed text-muted-foreground">
               {descripcion.map((p, i) => (
@@ -410,7 +518,7 @@ export default function Producto() {
 
         {conOpiniones && <OpinionesDelProducto key={producto.id} opiniones={conOpiniones} />}
 
-        <section id="envio-y-garantia" className="grid grid-cols-1 scroll-mt-6 gap-4 md:grid-cols-3">
+        <section id="envio-y-garantia" className="grid grid-cols-1 scroll-mt-24 gap-4 md:grid-cols-3">
           <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5">
             <p className="font-display text-[15px] font-bold uppercase tracking-[0.08em]">Envío a domicilio</p>
             <p className="text-sm leading-relaxed text-muted-foreground">

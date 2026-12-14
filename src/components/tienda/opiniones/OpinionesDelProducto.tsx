@@ -74,7 +74,7 @@ export function OpinionesDelProducto({ opiniones: datos }: { opiniones: DatosDeO
   const mostradas = verTodas ? visibles : visibles.slice(0, A_LA_VISTA);
 
   return (
-    <section id="opiniones" aria-labelledby="titulo-opiniones" className="flex scroll-mt-6 flex-wrap items-start gap-10">
+    <section id="opiniones" aria-labelledby="titulo-opiniones" className="flex scroll-mt-24 flex-wrap items-start gap-10">
       <div className="flex min-w-0 max-w-[380px] flex-[1_1_300px] flex-col gap-5">
         <h2 id="titulo-opiniones" className="font-display text-[26px] font-bold uppercase">
           Opiniones

@@ -1,5 +1,7 @@
 import { useLocation } from "react-router-dom";
+import { useBarraDeCompraVisible } from "@/lib/tienda/barrasFijas";
 import { useComparador } from "@/lib/tienda/comparador";
+import { cn } from "@/lib/utils";
 import { enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 
 /** El ícono de WhatsApp, de Simple Icons (licencia CC0). */
@@ -12,13 +14,15 @@ const SIN_BOTON = ["/checkout", "/compra", "/comparar"];
 /**
  * El botón de WhatsApp fijo abajo a la derecha, en todas las páginas de la tienda (maqueta 3, elegida por Nico el
  * 14/12/2026): con el texto desde 768 px y redondo en el celular, en el verde de la tienda. Va debajo del aviso de
- * cookies (lo tapa mientras está abierto) y no aparece con la bandeja del comparador abierta, que ocupa ese lugar.
- * Sin teléfono cargado en el panel, no aparece.
+ * cookies (lo tapa mientras está abierto), del panel del buscador y del carrito lateral, y no aparece con la bandeja
+ * del comparador abierta, que ocupa ese lugar. Sin teléfono cargado en el panel, no aparece. En el celular, con la
+ * barra de compra fija de la ficha a la vista, sube para no taparla.
  */
 export function BotonDeWhatsApp() {
   const { datos_legales: datos } = useContenidoLegal();
   const enlace = enlaceDeWhatsApp(datos.telefono);
   const comparando = useComparador().length > 0;
+  const conBarraDeCompra = useBarraDeCompraVisible();
   const { pathname } = useLocation();
   if (!enlace || comparando || SIN_BOTON.some((ruta) => pathname.startsWith(ruta))) return null;
 
@@ -28,7 +32,10 @@ export function BotonDeWhatsApp() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Escribinos por WhatsApp"
-      className="fixed bottom-4 right-4 z-40 flex h-14 w-14 items-center justify-center gap-2.5 rounded-full bg-success text-success-foreground shadow-lg transition-colors hover:bg-success/90 md:bottom-5 md:right-5 md:w-auto md:pl-4 md:pr-[22px]"
+      className={cn(
+        "fixed right-4 z-30 flex h-14 w-14 items-center justify-center gap-2.5 rounded-full bg-success text-success-foreground shadow-lg transition-[background-color,bottom] hover:bg-success/90 md:bottom-5 md:right-5 md:w-auto md:pl-4 md:pr-[22px]",
+        conBarraDeCompra ? "bottom-[calc(88px+env(safe-area-inset-bottom))]" : "bottom-4",
+      )}
     >
       <svg viewBox="0 0 24 24" className="h-[26px] w-[26px] shrink-0 fill-current" aria-hidden>
         <path d={TRAZO_DE_WHATSAPP} />
