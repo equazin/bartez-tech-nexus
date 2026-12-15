@@ -1,4 +1,5 @@
 import { FotoDeProducto } from "@/components/tienda/FotoDeProducto";
+import { TarjetaDeAsesoramientoParaPc } from "@/components/tienda/AsesoramientoGamer";
 import { medirAgregadoAlCarrito } from "@/lib/tienda/medicion";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -459,6 +460,8 @@ export default function ArmaTuPc() {
             Arrancá de una PC armada o elegí pieza por pieza. Tocá una fila, elegí en las opciones y pasamos solos a la que falta.
           </p>
         </div>
+        {/* En el celular, la ayuda para armarla juntos va arriba; en la compu, en el panel de la derecha. */}
+        <TarjetaDeAsesoramientoParaPc className="lg:hidden" />
 
         {error && <p className="rounded-xl bg-error-fondo p-4 text-sm text-danger">{error}</p>}
         {cargando && <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">Cargando los componentes</p>}
@@ -679,9 +682,8 @@ export default function ArmaTuPc() {
                       ))}
                   </>
                 )}
-                <p className="text-xs text-muted-foreground">
-                  Cada pieza es de fábrica y tiene su garantía. ¿Dudas con una combinación? <Link to="/ayuda" className="underline">Escribinos</Link>.
-                </p>
+                {!pasoAbierto && <TarjetaDeAsesoramientoParaPc className="hidden lg:flex" />}
+                <p className="text-xs text-muted-foreground">Cada pieza es de fábrica y tiene su garantía.</p>
               </aside>
             </div>
           </>

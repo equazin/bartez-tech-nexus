@@ -15,7 +15,9 @@ import { EstadoDeStock, GrillaProductos, agregarSinAviso, agregarYAvisar, compar
 import { CalificacionDelProducto } from "@/components/tienda/opiniones/CalificacionDelProducto";
 import { CalificacionDeLaTienda } from "@/components/tienda/opiniones/CalificacionDeLaTienda";
 import { OpinionesDelProducto } from "@/components/tienda/opiniones/OpinionesDelProducto";
-import { encontrarCategoria, imagenPrincipal, imagenesDe, listarCategorias, obtenerProducto, rutaDeCategoria, type ProductoPublico } from "@/lib/tienda/catalogo";
+import { TarjetaDeAsesoramiento } from "@/components/tienda/AsesoramientoGamer";
+import { encontrarCategoria, imagenPrincipal, imagenesDe, listarCategorias, obtenerProducto, rutaDeCategoria, rutaDelProducto, type ProductoPublico } from "@/lib/tienda/catalogo";
+import { tipoParaCadena } from "@/lib/tienda/asesoramiento";
 import { marcarBarraDeCompra } from "@/lib/tienda/barrasFijas";
 import { formatearPesos } from "@/lib/tienda/dinero";
 import { useEsCelular } from "@/lib/tienda/pantalla";
@@ -403,6 +405,9 @@ export default function Producto() {
 
   const datos = datosClaveConEtiqueta(producto, 4);
   const garantia = valorDe(paresDeFicha(producto), "Garantía");
+  // Los productos gamer ofrecen el asesoramiento debajo de la caja de compra (las migas traen la ruta de categorías).
+  const cadena = migas.flatMap((m) => (m.ruta ? [m.ruta.slice(1)] : []));
+  const tipoDeAsesoramiento = cadena.length > 0 ? tipoParaCadena(cadena, producto.nombre) : undefined;
   const descripcion = parrafos(producto.descripcion);
   const secciones = [
     { id: "especificaciones", nombre: "Especificaciones", hay: paresDeFicha(producto).length > 0 },
@@ -457,6 +462,7 @@ export default function Producto() {
             )}
 
             <CajaDeCompra producto={producto} />
+            {tipoDeAsesoramiento !== undefined && <TarjetaDeAsesoramiento tipo={tipoDeAsesoramiento} origen={{ nombre: producto.nombre, ruta: rutaDelProducto(producto) }} />}
             {pasoDeCategoria(producto.categoria_slug) && (
               <Link
                 to={`/arma-tu-pc?agregar=${producto.id}`}

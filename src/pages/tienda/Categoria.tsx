@@ -7,6 +7,7 @@ import { MigasDePan } from "@/components/tienda/MigasDePan";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
 import { ListadoFiltrable } from "@/components/tienda/ListadoFiltrable";
 import { FranjaDeListado } from "@/components/tienda/FranjaDeListado";
+import { BotonDeAsesoramiento } from "@/components/tienda/AsesoramientoGamer";
 import { PreguntasFrecuentes } from "@/components/tienda/PreguntasFrecuentes";
 import {
   categoriasConocidas,
@@ -21,6 +22,7 @@ import {
   type ProductoPublico,
 } from "@/lib/tienda/catalogo";
 import { usarSeo } from "@/lib/tienda/seo";
+import { tipoParaCadena } from "@/lib/tienda/asesoramiento";
 import { cn } from "@/lib/utils";
 
 /** Las subcategorías para elegir arriba: las hijas, o las hermanas si la categoría no tiene hijas. */
@@ -65,6 +67,8 @@ export default function Categoria() {
   const nodo = useMemo(() => (raices ? encontrarCategoria(raices, slug) : null), [raices, slug]);
   const ids = useMemo(() => (nodo ? idsConDescendientes(nodo) : []), [nodo]);
   const migas = useMemo(() => (raices && nodo ? rutaDeCategoria(raices, nodo.id) : []), [raices, nodo]);
+  // En las categorías gamer, la franja ofrece el asesoramiento con el tipo ya elegido si se puede saber.
+  const tipoDeAsesoramiento = useMemo(() => (migas.length > 0 ? tipoParaCadena(migas.map((m) => m.slug)) : undefined), [migas]);
   const claveIds = ids.join(",");
 
   usarSeo(nodo ? nodo.nombre : null, nodo ? (nodo.descripcion ?? `${nodo.nombre} con envío a domicilio y precios finales con IVA incluido.`) : null);
@@ -110,7 +114,19 @@ export default function Categoria() {
         <MigasDePan migas={migas.map((m, i) => (i === migas.length - 1 ? { nombre: m.nombre } : { nombre: m.nombre, ruta: `/${m.slug}` }))} />
 
         {/* Mientras cargan los productos dice la cantidad que trae la categoría; sin ese dato ocupa su lugar sin verse. */}
-        <FranjaDeListado titulo={nodo?.nombre ?? "Categoría"} bajada={nodo?.descripcion} cantidad={cantidad} />
+        <FranjaDeListado
+          titulo={nodo?.nombre ?? "Categoría"}
+          bajada={nodo?.descripcion}
+          cantidad={cantidad}
+          accion={
+            nodo && tipoDeAsesoramiento !== undefined ? (
+              <>
+                <BotonDeAsesoramiento tipo={tipoDeAsesoramiento} origen={{ nombre: nodo.nombre, ruta: `/${nodo.slug}` }} variante="claro" />
+                <span className="hidden text-sm text-background/75 md:inline">4 preguntas y te respondemos por WhatsApp</span>
+              </>
+            ) : null
+          }
+        />
 
         {/* En el celular las subcategorías se deslizan de costado en un renglón; desde 640 px bajan en varios. */}
         {accesos.lista.length > 0 && (

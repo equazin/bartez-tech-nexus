@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -5,6 +6,8 @@ interface Props {
   bajada?: string | null;
   /** Cuántos productos hay; sin el dato todavía, el número ocupa su lugar sin verse y nada salta cuando llega. */
   cantidad?: number;
+  /** Lo que va debajo de la bajada, como el botón del asesoramiento en las categorías gamer. */
+  accion?: ReactNode;
 }
 
 /**
@@ -12,12 +15,13 @@ interface Props {
  * título, la bajada y la cantidad de productos a la derecha (maqueta 5, elegida por Nico el 14/12/2026). En el celular
  * la bajada se corta en dos renglones para que la franja no empuje el listado fuera de la pantalla.
  */
-export function FranjaDeListado({ titulo, bajada, cantidad }: Props) {
+export function FranjaDeListado({ titulo, bajada, cantidad, accion }: Props) {
   return (
     <div className="flex items-end justify-between gap-4 rounded-2xl bg-foreground px-5 py-5 text-background md:gap-8 md:px-7 md:py-6">
       <div className="flex min-w-0 max-w-[760px] flex-col gap-2">
         <h1 className="font-display text-[30px] font-bold uppercase leading-none md:text-[44px]">{titulo}</h1>
         {bajada && <p className="line-clamp-2 text-sm leading-relaxed text-background/75 md:line-clamp-none md:text-[15px]">{bajada}</p>}
+        {accion && <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-2">{accion}</div>}
       </div>
       <p className={cn("flex shrink-0 flex-col items-end leading-none", cantidad === undefined && "invisible")} aria-hidden={cantidad === undefined || undefined}>
         <span className="font-display text-[26px] font-bold tabular-nums md:text-[34px]">{cantidad ?? 0}</span>
