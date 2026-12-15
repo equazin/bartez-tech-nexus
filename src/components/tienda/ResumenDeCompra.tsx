@@ -7,14 +7,13 @@ import { resolveProductImageUrl } from "@/lib/productImage";
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "long" });
 
-/** Estados en los que el pedido todavía tiene que llegar: solo ahí se muestra la demora del envío. */
-const ESTADOS_QUE_ESPERAN_LA_ENTREGA = ["pendiente_pago", "pagado", "preparando", "enviado"];
 
 export function ResumenDeCompra({ pedido }: { pedido: PedidoPublico }) {
   const envio = pedido.envio_costo ?? 0;
   const descuento = pedido.descuento ?? 0;
-  // Una compra cancelada, reintegrada, vencida o ya entregada no promete cuándo llega.
-  const esperaLaEntrega = ESTADOS_QUE_ESPERAN_LA_ENTREGA.includes(pedido.estado);
+  // La demora se muestra mientras falta pagar. Pagada, la cuenta la tarjeta del estado del envío (EstadoDelEnvio), con el
+  // número de seguimiento; cancelada, reintegrada o vencida no promete cuándo llega.
+  const esperaElPago = pedido.estado === "pendiente_pago";
   const demora = textoDeDemora({ demora_dias_min: pedido.envio_demora_dias_min, demora_dias_max: pedido.envio_demora_dias_max });
 
   return (
@@ -92,20 +91,7 @@ export function ResumenDeCompra({ pedido }: { pedido: PedidoPublico }) {
                 </p>
               </>
             )}
-            {demora && esperaLaEntrega && <p className="text-muted-foreground">{demora} desde que se acredita el pago.</p>}
-            {pedido.seguimiento && (
-              <p className="text-muted-foreground">
-                Seguimiento {pedido.transporte ? `${pedido.transporte} ` : ""}
-                <span className="font-mono">{pedido.seguimiento}</span>
-              </p>
-            )}
-            {pedido.seguimiento_url && (
-              <p>
-                <a href={pedido.seguimiento_url} target="_blank" rel="noreferrer" className="font-bold underline">
-                  Seguir el envío
-                </a>
-              </p>
-            )}
+            {demora && esperaElPago && <p className="text-muted-foreground">{demora} desde que se acredita el pago.</p>}
           </div>
         )}
       </aside>

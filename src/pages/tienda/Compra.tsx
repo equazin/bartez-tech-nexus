@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tienda } from "@/components/tienda/Tienda";
 import { NoEncontrado } from "@/components/tienda/NoEncontrado";
+import { EstadoDelEnvio } from "@/components/tienda/EstadoDelEnvio";
 import { ExtrasDeLaCompra } from "@/components/tienda/ExtrasDeLaCompra";
 import { ResumenDeCompra } from "@/components/tienda/ResumenDeCompra";
 import { reponerEnElCarrito } from "@/lib/tienda/carrito";
@@ -161,6 +162,14 @@ export default function Compra() {
 
   usarSeo(pedido ? `Compra ${pedido.numero}` : "Tu compra");
 
+  const acceso = useMemo(() => ({ id: Number(id), token }), [id, token]);
+  // Andreani informó algo nuevo: se vuelve a cargar la compra.
+  const recargar = useCallback(() => {
+    obtenerPedido(acceso.id, acceso.token)
+      .then((p) => p && setPedido(p))
+      .catch(() => undefined);
+  }, [acceso]);
+
   useEffect(() => {
     if (pedido) medirCompra(pedido);
   }, [pedido]);
@@ -270,6 +279,7 @@ export default function Compra() {
             {!pedido.pagado_en && <ArmarDeNuevo pedido={pedido} />}
           </div>
         )}
+        <EstadoDelEnvio pedido={pedido} acceso={acceso} alActualizar={recargar} />
         <ExtrasDeLaCompra pedido={pedido} token={token} />
         <ResumenDeCompra pedido={pedido} />
       </div>

@@ -90,7 +90,12 @@ export interface PedidoPublico {
   seguimiento: string | null;
   seguimiento_url?: string | null;
   transporte: string | null;
+  /** Las fechas de los pasos, tal como se cargan en el panel al cambiar el estado. */
+  preparando_en?: string | null;
+  enviado_en?: string | null;
   entregado_en?: string | null;
+  /** Lo que se sabe de un envío de Andreani; nulo con los demás transportes. */
+  envio?: EnvioDeAndreani | null;
   envio_opcion?: "domicilio" | "sucursal";
   sucursal?: string | null;
   /** Hay factura en PDF para bajar. */
@@ -100,6 +105,25 @@ export interface PedidoPublico {
   comprador: { nombre: string | null; email: string | null };
   direccion: DireccionDeEnvio | null;
   items: ItemDelPedido[];
+}
+
+/** Un movimiento de Andreani, sin el comentario del repartidor ni los trámites internos. */
+export interface MovimientoDeAndreani {
+  fecha: string | null;
+  evento: string | null;
+  /** En palabras: "Salió a distribución · Sucursal Centro". */
+  texto: string;
+  sucursal: string | null;
+}
+
+export interface EnvioDeAndreani {
+  andreani: boolean;
+  /** Cuándo se le preguntó a Andreani por última vez. */
+  consultado_en: string | null;
+  /** Andreani informó que el envío vuelve al remitente. */
+  vuelve: boolean;
+  /** Del más nuevo al más viejo. */
+  movimientos: MovimientoDeAndreani[];
 }
 
 export interface CuponDeLaCompra {
