@@ -240,6 +240,11 @@ export function medirAgregadoAlCarrito(p: ProductoMedido, cantidad: number): voi
   });
 }
 
+/** Una consulta del asesoramiento gamer enviada por WhatsApp: un contacto, no una venta. */
+export function medirConsultaDeAsesoramiento(tipo: string | null): void {
+  enviar("generate_lead", { lead_source: "asesoramiento", tipo_de_consulta: tipo ?? undefined }, "Contact", { content_category: tipo ?? undefined });
+}
+
 export function medirInicioDeCheckout(lineas: LineaDetallada[], valor: number): void {
   const conProducto = lineas.filter((l) => l.producto);
   enviar(
