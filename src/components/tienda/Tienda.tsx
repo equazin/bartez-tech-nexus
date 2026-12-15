@@ -5,6 +5,7 @@ import { Pie } from "./Pie";
 import { AvisoDeCookies } from "./AvisoDeCookies";
 import { BandejaComparador } from "./BandejaComparador";
 import { BotonDeWhatsApp } from "./BotonDeWhatsApp";
+import { AsesoramientoGamer } from "./AsesoramientoGamer";
 import { CarritoLateral } from "./CarritoLateral";
 
 /** El elemento que nombra el "#algo" de la dirección, o null si no nombra ninguno. */
@@ -42,6 +43,7 @@ export function Tienda({ children }: { children: ReactNode }) {
       <BandejaComparador />
       <BotonDeWhatsApp />
       <CarritoLateral />
+      <AsesoramientoGamer />
       <AvisoDeCookies />
     </div>
   );
