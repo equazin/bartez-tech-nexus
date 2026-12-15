@@ -118,7 +118,7 @@ describe("mensaje de WhatsApp", () => {
       "*Presupuesto:* De $ 3.500.000 a $ 4.000.000",
       "*Pago:* Transferencia",
       "*Algo más:* La uso también para la facu.",
-      "*Prefiero:* que me llamen por teléfono o videollamada",
+      "*Prefiero:* que me llamen por teléfono",
       "*Vengo de:* Notebook gamer MSI Cyborg 15",
       "https://teqo.com.ar/notebooks-gamer/msi-cyborg-15",
     ]);

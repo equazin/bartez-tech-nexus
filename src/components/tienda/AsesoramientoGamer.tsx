@@ -388,7 +388,7 @@ function Asistente({ pedido, enlace }: { pedido: PedidoDeAsesoramiento; enlace: 
             >
               {r.llamada && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
             </span>
-            Prefiero que me llamen por teléfono o videollamada
+            Prefiero que me llamen por teléfono
           </label>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
             Se abre WhatsApp con tu consulta ya escrita.{legales.horario ? ` Te respondemos ${enMinuscula(legales.horario)}.` : ""}

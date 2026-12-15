@@ -289,7 +289,7 @@ export function filasDelResumen(r: Respuestas, contexto: Contexto): FilaDelResum
 export function armarMensaje(r: Respuestas, contexto: Contexto, base: string): string {
   const lineas = ["*Consulta de asesoramiento desde teqo.com.ar*", "Hola, quiero que me ayuden a elegir."];
   for (const fila of filasDelResumen(r, contexto)) lineas.push(`*${fila.etiqueta}:* ${fila.valor}`);
-  if (r.llamada) lineas.push("*Prefiero:* que me llamen por teléfono o videollamada");
+  if (r.llamada) lineas.push("*Prefiero:* que me llamen por teléfono");
   if (contexto.origen) {
     lineas.push(`*Vengo de:* ${contexto.origen.nombre}`);
     lineas.push(`${base.replace(/\/$/, "")}${contexto.origen.ruta}`);
