@@ -16,7 +16,7 @@ export const MEDIOS_DE_PAGO: MedioDisponible[] = [
   {
     id: "mercadopago_cuotas",
     nombre: `${CUOTAS_SIN_INTERES} cuotas sin interés`,
-    detalle: `Con tarjeta de crédito, por Mercado Pago: el total en ${CUOTAS_SIN_INTERES} cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.`,
+    detalle: `Con tarjeta de crédito, salvo American Express, por Mercado Pago: el total en ${CUOTAS_SIN_INTERES} cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.`,
   },
 ];
 

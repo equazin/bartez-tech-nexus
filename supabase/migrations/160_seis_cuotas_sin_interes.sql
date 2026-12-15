@@ -23,11 +23,11 @@ WHERE id = 'mercadopago' AND margen_porcentaje <> 24.55;
 
 UPDATE medios_de_pago
 SET nombre = '6 cuotas sin interés',
-    detalle = 'Con tarjeta de crédito, por Mercado Pago: el total en 6 cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.',
+    detalle = 'Con tarjeta de crédito, salvo American Express, por Mercado Pago: el total en 6 cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.',
     margen_porcentaje = 61,
     actualizado_en = now()
 WHERE id = 'mercadopago_cuotas'
-  AND (nombre <> '6 cuotas sin interés' OR margen_porcentaje <> 61);
+  AND (nombre <> '6 cuotas sin interés' OR margen_porcentaje <> 61 OR detalle NOT LIKE '%salvo American Express%');
 
 UPDATE tienda_configuracion
 SET valor = to_jsonb(
@@ -35,7 +35,7 @@ SET valor = to_jsonb(
         replace(
           valor #>> '{}',
           '3 cuotas sin interés: con tarjeta de crédito por Mercado Pago. Pagás el precio de ese medio en 3 cuotas iguales',
-          '6 cuotas sin interés: con tarjeta de crédito por Mercado Pago. Pagás el precio de ese medio en 6 cuotas iguales'
+          '6 cuotas sin interés: con tarjeta de crédito por Mercado Pago, salvo American Express. Pagás el precio de ese medio en 6 cuotas iguales'
         ),
         'Última actualización: 19 de noviembre de 2026',
         'Última actualización: 15 de diciembre de 2026'
