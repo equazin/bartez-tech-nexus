@@ -57,7 +57,7 @@ export interface ConfiguracionDePagos {
 /** Cómo se nombra cada medio de pago en el panel. */
 export const NOMBRE_DEL_MEDIO: Record<string, string> = {
   mercadopago: "Mercado Pago",
-  mercadopago_cuotas: "Mercado Pago en 3 cuotas",
+  mercadopago_cuotas: "Mercado Pago en cuotas",
   transferencia: "Transferencia",
   mobbex: "Mobbex",
   openpay: "Openpay",

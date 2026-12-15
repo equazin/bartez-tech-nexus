@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { guardarConfiguracionDePagos, leerConfiguracionDePagos, vencerPendientes, type ConfiguracionDePagos } from "@/lib/api/pagos";
+import { CUOTAS_SIN_INTERES } from "@/lib/tienda/precios";
 
 const CAMPOS: Array<{ clave: "titular" | "cuit" | "banco" | "cbu" | "alias"; etiqueta: string }> = [
   { clave: "titular", etiqueta: "Titular de la cuenta" },
@@ -160,7 +161,7 @@ export function TransferenciaTab() {
                 {medio.id === "mercadopago" && <span className="block text-xs text-muted-foreground">Mercado Pago deja pagar en 1 sola cuota.</span>}
                 {medio.id === "mercadopago_cuotas" && (
                   <span className="block text-xs text-muted-foreground">
-                    Hasta 3 cuotas y solo con crédito. Las 3 cuotas sin interés tienen que estar activadas en la cuenta de Mercado Pago (Costos y cuotas): si
+                    Hasta {CUOTAS_SIN_INTERES} cuotas y solo con crédito. Las {CUOTAS_SIN_INTERES} cuotas sin interés tienen que estar activadas en la cuenta de Mercado Pago (Costos y cuotas): si
                     no, el cliente paga interés.
                   </span>
                 )}

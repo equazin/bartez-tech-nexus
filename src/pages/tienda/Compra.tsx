@@ -10,7 +10,7 @@ import { formatearPesos } from "@/lib/tienda/dinero";
 import { crearPreferencia, datosDeTransferencia, type DatosDeTransferencia } from "@/lib/tienda/pagos";
 import { obtenerPedido, type PedidoPublico } from "@/lib/tienda/pedidos";
 import { medirCompra } from "@/lib/tienda/medicion";
-import { esCobroEnLinea, proveedorEnLinea } from "@/lib/tienda/precios";
+import { CUOTAS_SIN_INTERES, esCobroEnLinea, proveedorEnLinea } from "@/lib/tienda/precios";
 import { usarSeo } from "@/lib/tienda/seo";
 import { tokenGuardado } from "@/lib/tienda/tokenDeCompra";
 
@@ -55,7 +55,7 @@ function PagarEnLinea({ pedido, token, vuelta }: { pedido: PedidoPublico; token:
       ) : (
         <p className="text-sm text-muted-foreground">
           {pedido.medio_pago === "mercadopago_cuotas"
-            ? "Pagás en Mercado Pago con tarjeta de crédito, en 3 cuotas sin interés, y volvés a la tienda."
+            ? `Pagás en Mercado Pago con tarjeta de crédito, en ${CUOTAS_SIN_INTERES} cuotas sin interés, y volvés a la tienda.`
             : pedido.medio_pago === "mercadopago"
               ? "Pagás en Mercado Pago con débito, crédito en 1 pago o dinero en cuenta, y volvés a la tienda."
               : `Pagás en ${proveedor} con tarjeta de débito o crédito y volvés a la tienda.`}

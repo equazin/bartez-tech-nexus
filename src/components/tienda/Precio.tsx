@@ -5,8 +5,8 @@ import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, medioEnFrase, nombreCortoDeMedio,
 import { cn } from "@/lib/utils";
 
 /**
- * Las cuotas sin interés del medio en cuotas: "3 cuotas sin interés de $ X" sobre su propio precio, con el total y el
- * costo financiero (0 %). Mercado Pago cobra esas cuotas sin interés: la preferencia deja hasta 3 y solo con crédito.
+ * Las cuotas sin interés del medio en cuotas: "6 cuotas sin interés de $ X" sobre su propio precio, con el total y el
+ * costo financiero (0 %). Mercado Pago cobra esas cuotas sin interés: la preferencia deja hasta CUOTAS_SIN_INTERES y solo con crédito.
  */
 export function Cuotas({ monto, conDetalle = true }: { monto: number; conDetalle?: boolean }) {
   return (
@@ -146,7 +146,7 @@ export function partesDelPrecioDeTarjeta(producto: ProductoConPrecios): ReactEle
 /**
  * Los precios del producto por medio de pago. En la tarjeta (y en el comparador), las cuatro partes de
  * `partesDelPrecioDeTarjeta` una debajo de la otra. En la ficha se destacan dos: transferencia (el más barato, en
- * grafito, con lo que se ahorra) y las 3 cuotas sin interés (en verde); Mercado Pago en 1 pago queda en una línea simple.
+ * grafito, con lo que se ahorra) y las cuotas sin interés (en verde); Mercado Pago en 1 pago queda en una línea simple.
  */
 export function PreciosDelProducto({ producto, tamano = "tarjeta", className }: { producto: ProductoConPrecios; tamano?: "tarjeta" | "ficha" | "destacado"; className?: string }) {
   if (tamano === "tarjeta") return <div className={cn("flex flex-col [&>*:first-child]:mt-0", className)}>{partesDelPrecioDeTarjeta(producto)}</div>;

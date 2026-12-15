@@ -40,7 +40,7 @@ interface PagoDelPedido {
 
 const MEDIOS: Record<string, string> = {
   mercadopago: "Mercado Pago en 1 pago",
-  mercadopago_cuotas: "Mercado Pago en 3 cuotas sin interés",
+  mercadopago_cuotas: "Mercado Pago en cuotas sin interés",
   transferencia: "Transferencia",
   mobbex: "Mobbex",
   openpay: "Openpay",

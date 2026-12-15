@@ -7,10 +7,10 @@ import type { PrecioPorMedio, ProductoPublico } from "./catalogo";
  * a calcularlos al cobrar.
  */
 
-/** El medio en cuotas: Mercado Pago en 3 cuotas sin interés, con su propio precio. */
+/** El medio en cuotas: Mercado Pago en cuotas sin interés, con su propio precio. */
 export const MEDIO_CON_CUOTAS = "mercadopago_cuotas";
-/** Las cuotas sin interés del medio en cuotas (activadas en la cuenta de Mercado Pago). */
-export const CUOTAS_SIN_INTERES = 3;
+/** Las cuotas sin interés del medio en cuotas (activadas en la cuenta de Mercado Pago). Va igual que en api/_shared/medios.ts. */
+export const CUOTAS_SIN_INTERES = 6;
 
 export const esDeMercadoPago = (medio: string | null | undefined): boolean => medio === "mercadopago" || medio === MEDIO_CON_CUOTAS;
 

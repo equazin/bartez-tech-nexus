@@ -31,7 +31,7 @@ import {
   type ProductoPublico,
 } from "@/lib/tienda/catalogo";
 import { formatearPesos } from "@/lib/tienda/dinero";
-import { MEDIO_CON_CUOTAS, medioEnFrase, preciosDe } from "@/lib/tienda/precios";
+import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, medioEnFrase, preciosDe } from "@/lib/tienda/precios";
 import { datosClaveConEtiqueta, paresDeFicha } from "@/lib/tienda/ficha";
 import { enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { PortadaDelInicio } from "@/components/tienda/PortadaDestacada";
@@ -63,7 +63,7 @@ function useCarga<T>(cargar: () => Promise<T>, dependencias: DependencyList): T 
 const PROMESAS: Array<{ icono: LucideIcon; titulo: string; enCelular?: string; texto: string }> = [
   { icono: Truck, titulo: "Envío a domicilio", texto: "A todo el país, salvo Tierra del Fuego. El costo lo ves antes de pagar." },
   { icono: Receipt, titulo: "Precio final", enCelular: "Precio final con IVA", texto: "Con IVA incluido, sin sorpresas al pagar." },
-  { icono: CreditCard, titulo: "3 cuotas sin interés", texto: "Con tarjeta de crédito por Mercado Pago, o contado por transferencia." },
+  { icono: CreditCard, titulo: `${CUOTAS_SIN_INTERES} cuotas sin interés`, texto: "Con tarjeta de crédito por Mercado Pago, o contado por transferencia." },
   { icono: RotateCcw, titulo: "10 días para arrepentirte", texto: "Desde que lo recibís, sin registrarte." },
 ];
 

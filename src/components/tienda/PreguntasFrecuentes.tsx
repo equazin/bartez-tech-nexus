@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { CUOTAS_SIN_INTERES } from "@/lib/tienda/precios";
 
 const PREGUNTAS = [
   {
@@ -8,7 +9,7 @@ const PREGUNTAS = [
   },
   {
     pregunta: "¿Puedo pagar en cuotas?",
-    respuesta: "Sí, en 3 cuotas sin interés con tarjeta de crédito por Mercado Pago: cada producto muestra el valor de la cuota. También podés pagar con Mercado Pago en 1 pago o por transferencia bancaria, a un precio más bajo.",
+    respuesta: `Sí, en ${CUOTAS_SIN_INTERES} cuotas sin interés con tarjeta de crédito por Mercado Pago: cada producto muestra el valor de la cuota. También podés pagar con Mercado Pago en 1 pago o por transferencia bancaria, a un precio más bajo.`,
   },
   {
     pregunta: "¿Y si me arrepiento de la compra?",

@@ -35,7 +35,7 @@ describe("precio de la tarjeta (variante C)", () => {
   it("deja las marcas con mayúscula dentro de la frase", () => {
     expect(medioEnFrase(transferencia)).toBe("transferencia");
     expect(medioEnFrase(mercadoPago)).toBe("Mercado Pago");
-    expect(medioEnFrase({ id: "mercadopago_cuotas", nombre: "Mercado Pago en cuotas" })).toBe("3 cuotas sin interés");
+    expect(medioEnFrase({ id: "mercadopago_cuotas", nombre: "Mercado Pago en cuotas" })).toBe("6 cuotas sin interés");
   });
 });
 

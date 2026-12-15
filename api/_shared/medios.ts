@@ -1,5 +1,5 @@
 /**
- * Los medios de pago de la tienda. Mercado Pago tiene dos: en 1 pago y en 3 cuotas sin interés, cada uno con su
+ * Los medios de pago de la tienda. Mercado Pago tiene dos: en 1 pago y en cuotas sin interés, cada uno con su
  * margen (Configuración › Transferencia y medios). Los dos cobran por Mercado Pago (pagos.proveedor = 'mercadopago').
  * Mobbex y Openpay (BBVA) son un medio cada uno y su propio proveedor; se prenden por configuración.
  */
@@ -11,7 +11,7 @@ export type MedioDeLaTienda = (typeof MEDIOS_DE_LA_TIENDA)[number];
 export type ProveedorDePago = "mercadopago" | "transferencia" | "mobbex" | "openpay";
 
 /** Cuántas cuotas sin interés ofrece el medio en cuotas. Tienen que estar activadas en la cuenta de Mercado Pago. */
-export const CUOTAS_SIN_INTERES = 3;
+export const CUOTAS_SIN_INTERES = 6;
 
 export const esDeMercadoPago = (medio: string | null | undefined): boolean => medio === "mercadopago" || medio === "mercadopago_cuotas";
 

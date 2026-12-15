@@ -19,7 +19,7 @@ export const estaPagado = (estado: string): boolean => ESTADOS_PAGADOS.includes(
 export const NOMBRE_DEL_MEDIO: Record<string, string> = {
   transferencia: "Transferencia",
   mercadopago: "Mercado Pago en 1 pago",
-  mercadopago_cuotas: "Mercado Pago en 3 cuotas",
+  mercadopago_cuotas: "Mercado Pago en cuotas",
   mobbex: "Mobbex",
   openpay: "Openpay",
 };

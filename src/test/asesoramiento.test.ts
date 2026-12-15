@@ -23,7 +23,7 @@ const producto = (id: number, precio: number, extra: Partial<ProductoPublico> = 
     precio_final_ars: precio,
     precios_por_medio: [
       { id: "transferencia", nombre: "Transferencia bancaria", precio },
-      { id: "mercadopago_cuotas", nombre: "3 cuotas sin interés", precio: Math.round(precio * 1.2) },
+      { id: "mercadopago_cuotas", nombre: "6 cuotas sin interés", precio: Math.round(precio * 1.2) },
     ],
     ...extra,
   }) as ProductoPublico;

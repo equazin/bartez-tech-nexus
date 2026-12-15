@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { CUOTAS_SIN_INTERES } from "@/lib/tienda/precios";
 
 export type MedioDePago = "mercadopago" | "mercadopago_cuotas" | "transferencia" | "mobbex" | "openpay";
 
@@ -14,8 +15,8 @@ export const MEDIOS_DE_PAGO: MedioDisponible[] = [
   { id: "mercadopago", nombre: "Mercado Pago", detalle: "Débito, crédito en 1 pago o dinero en cuenta. Pagás en Mercado Pago y volvés a la tienda." },
   {
     id: "mercadopago_cuotas",
-    nombre: "3 cuotas sin interés",
-    detalle: "Con tarjeta de crédito, por Mercado Pago: el total en 3 cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.",
+    nombre: `${CUOTAS_SIN_INTERES} cuotas sin interés`,
+    detalle: `Con tarjeta de crédito, por Mercado Pago: el total en ${CUOTAS_SIN_INTERES} cuotas sin interés. Pagás en Mercado Pago y volvés a la tienda.`,
   },
 ];
 
