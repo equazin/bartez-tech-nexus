@@ -6,6 +6,9 @@ import { supabase } from "@/lib/supabase";
  * - seguir sin `pedido`: consulta todas las compras enviadas con Andreani que siguen en camino.
  * - estado: si están las credenciales, la última corrida y la dirección para los avisos de Andreani.
  * Las tres son solo para administradores y van con el token de la sesión del panel.
+ *
+ * Entregar (/api/tienda?modulo=seguimiento&recurso=entregar, api/_tienda/seguimiento.ts) se consulta igual, leyendo su
+ * página de seguimiento, pero no pasa la compra a entregada.
  */
 
 /** Un movimiento del envío como lo guarda el servidor en orders.envio_movimientos (del más viejo al más nuevo). */
@@ -102,8 +105,11 @@ async function cabeceras(): Promise<Record<string, string>> {
   return session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {};
 }
 
-async function llamar<T>(recurso: "seguir" | "estado", init: { method?: "GET" | "POST"; pedido?: number; sinAviso?: boolean } = {}): Promise<T> {
-  const consulta = new URLSearchParams({ modulo: "andreani", recurso });
+async function llamar<T>(
+  recurso: "seguir" | "estado" | "entregar",
+  init: { method?: "GET" | "POST"; pedido?: number; sinAviso?: boolean } = {},
+): Promise<T> {
+  const consulta = new URLSearchParams({ modulo: recurso === "entregar" ? "seguimiento" : "andreani", recurso });
   if (init.pedido !== undefined) consulta.set("pedido", String(init.pedido));
   if (init.sinAviso) consulta.set("sin_aviso", "1");
   const respuesta = await fetch(`/api/tienda?${consulta.toString()}`, {
@@ -112,7 +118,8 @@ async function llamar<T>(recurso: "seguir" | "estado", init: { method?: "GET" | 
   });
   const json = (await respuesta.json().catch(() => ({}))) as { ok?: boolean; data?: T; error?: string };
   if (!respuesta.ok || json.ok === false) {
-    throw new Error(json.error ?? `No se pudo consultar el seguimiento de Andreani (error ${respuesta.status}).`);
+    const transporte = recurso === "entregar" ? "Entregar" : "Andreani";
+    throw new Error(json.error ?? `No se pudo consultar el seguimiento de ${transporte} (error ${respuesta.status}).`);
   }
   return json.data as T;
 }
@@ -131,3 +138,10 @@ export function consultarEnvioDeAndreani(pedidoId: string | number, opciones: { 
 export const seguirTodosLosEnviosDeAndreani = () => llamar<CorridaConDetalle>("seguir", { method: "POST" });
 
 export const estadoDeAndreani = () => llamar<EstadoDeAndreani>("estado");
+
+/** Lee en la página de Entregar el envío de una compra de la tienda y devuelve cómo quedó. La compra no cambia de estado. */
+export function consultarEnvioDeEntregar(pedidoId: string | number): Promise<ConsultaDeUnaCompra> {
+  const id = Math.trunc(Number(pedidoId));
+  if (!Number.isFinite(id) || id <= 0) return Promise.reject(new Error("La compra no tiene un número válido."));
+  return llamar<ConsultaDeUnaCompra>("entregar", { method: "POST", pedido: id });
+}

@@ -38,7 +38,7 @@ export default function Seguimiento() {
     }
   }
 
-  // Andreani informó algo nuevo: se vuelve a buscar la compra con los mismos datos.
+  // El transporte informó algo nuevo: se vuelve a buscar la compra con los mismos datos.
   const recargar = useCallback(() => {
     if (!acceso) return;
     buscarPedido(acceso.email, acceso.numero)

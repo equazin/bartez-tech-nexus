@@ -94,8 +94,8 @@ export interface PedidoPublico {
   preparando_en?: string | null;
   enviado_en?: string | null;
   entregado_en?: string | null;
-  /** Lo que se sabe de un envío de Andreani; nulo con los demás transportes. */
-  envio?: EnvioDeAndreani | null;
+  /** Lo que se sabe de un envío de Andreani o de Entregar; nulo con los demás transportes. */
+  envio?: EnvioConSeguimiento | null;
   envio_opcion?: "domicilio" | "sucursal";
   sucursal?: string | null;
   /** Hay factura en PDF para bajar. */
@@ -107,23 +107,29 @@ export interface PedidoPublico {
   items: ItemDelPedido[];
 }
 
-/** Un movimiento de Andreani, sin el comentario del repartidor ni los trámites internos. */
-export interface MovimientoDeAndreani {
+/** Un movimiento del envío, sin el comentario del repartidor ni los trámites internos. */
+export interface MovimientoDelEnvio {
   fecha: string | null;
+  /** Con los nombres de Andreani ("Distribucion", "Visita"...); los de Entregar se guardan con el equivalente. */
   evento: string | null;
   /** En palabras: "Salió a distribución · Sucursal Centro". */
   texto: string;
   sucursal: string | null;
 }
 
-export interface EnvioDeAndreani {
+/** Los transportes que se consultan solos. */
+export type TransporteConSeguimiento = "andreani" | "entregar";
+
+export interface EnvioConSeguimiento {
+  /** Falta solo en las compras que se leyeron antes de sumar Entregar: eran de Andreani. */
+  transporte?: TransporteConSeguimiento;
   andreani: boolean;
-  /** Cuándo se le preguntó a Andreani por última vez. */
+  /** Cuándo se le preguntó al transporte por última vez. */
   consultado_en: string | null;
-  /** Andreani informó que el envío vuelve al remitente. */
+  /** El transporte informó que el envío vuelve al remitente. */
   vuelve: boolean;
   /** Del más nuevo al más viejo. */
-  movimientos: MovimientoDeAndreani[];
+  movimientos: MovimientoDelEnvio[];
 }
 
 export interface CuponDeLaCompra {

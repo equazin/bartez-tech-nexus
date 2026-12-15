@@ -5,7 +5,7 @@ import type { PedidoPublico } from "@/lib/tienda/pedidos";
 import {
   actualizarSeguimiento,
   armarSeguimiento,
-  debeConsultarAndreani,
+  debeConsultarElTransporte,
   fechaCorta,
   haceCuanto,
   type AccesoALaCompra,
@@ -39,23 +39,23 @@ const pasoCumplido = (paso: PasoDelEnvio) => paso.estado !== "pendiente";
 
 interface Props {
   pedido: PedidoPublico;
-  /** Con qué se abrió la compra: sirve para pedir una consulta nueva a Andreani. */
+  /** Con qué se abrió la compra: sirve para pedir una consulta nueva al transporte. */
   acceso: AccesoALaCompra;
-  /** Andreani informó algo nuevo: hay que volver a cargar la compra. */
+  /** El transporte informó algo nuevo: hay que volver a cargar la compra. */
   alActualizar: () => void;
   /** En "Seguir mi compra" no está la caja del arrepentimiento de la página de la compra: se suma acá al entregarse. */
   conArrepentimiento?: boolean;
 }
 
-/** El estado del envío: los pasos con sus fechas, los movimientos de Andreani y el botón para seguirlo en el transporte. */
+/** El estado del envío: los pasos con sus fechas, los movimientos del transporte y el botón para seguirlo en su página. */
 export function EstadoDelEnvio({ pedido, acceso, alActualizar, conArrepentimiento = false }: Props) {
   const [ahora, setAhora] = useState(() => new Date());
   const [todos, setTodos] = useState(false);
   const consultada = useRef<number | null>(null);
 
-  // Una consulta nueva a Andreani por compra abierta, si la última tiene más de una hora.
+  // Una consulta nueva al transporte por compra abierta, si la última tiene más de una hora.
   useEffect(() => {
-    if (consultada.current === pedido.id || !debeConsultarAndreani(pedido, new Date())) return;
+    if (consultada.current === pedido.id || !debeConsultarElTransporte(pedido, new Date())) return;
     consultada.current = pedido.id;
     let vigente = true;
     actualizarSeguimiento(acceso)
@@ -77,7 +77,7 @@ export function EstadoDelEnvio({ pedido, acceso, alActualizar, conArrepentimient
   const seguimiento = armarSeguimiento(pedido, ahora);
   if (!seguimiento) return null;
 
-  const { titulo, detalle, pasos, movimientos, transporte, numero, enlace, consultadoEn } = seguimiento;
+  const { titulo, detalle, pasos, movimientos, transporte, fuente, numero, enlace, consultadoEn } = seguimiento;
   const visibles = todos ? movimientos : movimientos.slice(0, MOVIMIENTOS_A_LA_VISTA);
   const actualizado = haceCuanto(consultadoEn, ahora);
   const entregado = pedido.estado === "entregado";
@@ -142,7 +142,7 @@ export function EstadoDelEnvio({ pedido, acceso, alActualizar, conArrepentimient
       {movimientos.length > 0 && (
         <div className="mt-6 border-t border-border pt-5">
           <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h3 className="text-[15px] font-bold">Movimientos en Andreani</h3>
+            <h3 className="text-[15px] font-bold">Movimientos en {fuente}</h3>
             <p className="text-[13px] text-muted-foreground">
               {movimientos.length} en total
             </p>
@@ -197,8 +197,8 @@ export function EstadoDelEnvio({ pedido, acceso, alActualizar, conArrepentimient
           )}
           <p className="text-[13px] text-muted-foreground">
             {actualizado
-              ? `Actualizado ${actualizado} con Andreani`
-              : numero && transporte !== "Andreani"
+              ? `Actualizado ${actualizado} con ${fuente}`
+              : numero && transporte !== "Andreani" && transporte !== "Entregar"
                 ? `Si ${transporte ?? "el transporte"} te pide el número de seguimiento, está arriba.`
                 : ""}
           </p>

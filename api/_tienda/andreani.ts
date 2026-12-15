@@ -25,9 +25,9 @@ import { cambiarEstadoDeLaTienda, type PedidoActual } from "./orders.js";
  * - aviso (Andreani, "Novedades push"): un cambio de estado de un envío. No se cree lo que dice: se vuelve a consultar
  *   el envío en la API antes de tocar la compra. Solo anda con ANDREANI_AVISO_USUARIO y ANDREANI_AVISO_CLAVE, que son
  *   las credenciales que se le dan a Andreani al pedir el servicio.
- * - actualizar (la tienda): el comprador abrió su compra (con el enlace del email o con su email y el número). Si la
- *   compra va en camino por Andreani y la última consulta tiene más de una hora, se vuelve a consultar. La hora de la
- *   consulta se marca antes de preguntar, así dos páginas abiertas a la vez no consultan dos veces.
+ *
+ * La consulta que pide la página del comprador al abrir su compra está en api/_tienda/seguimiento.ts, con la de Entregar:
+ * usa seguirPedido y las demás piezas que se exportan de acá.
  *
  * Pasar a entregada usa el mismo camino que el panel (cambiarEstadoDeLaTienda): manda el mail de entrega, emite el
  * cupón de la próxima compra si está activo y el trigger de la base acredita los puntos, con la fecha en que Andreani
@@ -39,22 +39,18 @@ import { cambiarEstadoDeLaTienda, type PedidoActual } from "./orders.js";
  */
 
 /** Una compra se sigue hasta 60 días después de despachada. */
-const DIAS_DE_SEGUIMIENTO = 60;
-/** Al abrir la compra, se vuelve a consultar Andreani si la última consulta tiene más de una hora. */
-const MINUTOS_ENTRE_CONSULTAS_DEL_COMPRADOR = 60;
-/** La consulta que pide la página del comprador no lo hace esperar más de esto. */
-const TIEMPO_PARA_EL_COMPRADOR_MS = 15_000;
+export const DIAS_DE_SEGUIMIENTO = 60;
 /** Con el tope de 60 s de la función: no se empieza otra consulta pasados 35 s, y ninguna espera más allá de los 50 s. */
-const TIEMPO_PARA_EMPEZAR_MS = 35_000;
-const TIEMPO_PARA_ESPERAR_MS = 50_000;
+export const TIEMPO_PARA_EMPEZAR_MS = 35_000;
+export const TIEMPO_PARA_ESPERAR_MS = 50_000;
 /** Si Andreani no conoce el número pasados estos días desde el despacho, probablemente esté mal cargado. */
 const DIAS_PARA_AVISAR_NUMERO_DESCONOCIDO = 2;
 const TAREA = "andreani_seguimiento";
 
-const COLUMNAS =
+export const COLUMNAS =
   "id, client_id, status, origen, pagado_en, order_number, shipping_provider, tracking_number, envio_seguimiento_url, envio_estado, envio_estado_en, envio_movimientos, envio_consultado_en, envio_consulta_error, enviado_en, entregado_en, created_at";
 
-interface PedidoConEnvio extends PedidoActual {
+export interface PedidoConEnvio extends PedidoActual {
   order_number: string | null;
   shipping_provider: string | null;
   tracking_number: string | null;
@@ -69,9 +65,9 @@ interface PedidoConEnvio extends PedidoActual {
   created_at: string | null;
 }
 
-type Resultado = "entregado" | "actualizado" | "sin_numero" | "error";
+export type Resultado = "entregado" | "actualizado" | "sin_numero" | "error";
 
-interface ResultadoDelPedido {
+export interface ResultadoDelPedido {
   id: number;
   numero_de_compra: string | null;
   resultado: Resultado;
@@ -84,7 +80,7 @@ interface ResultadoDelPedido {
   error?: string;
 }
 
-interface Corrida {
+export interface Corrida {
   empezo: string;
   termino: string;
   disparada_por: "cron" | "panel";
@@ -95,7 +91,7 @@ interface Corrida {
   error?: string;
 }
 
-interface OpcionesDelSeguimiento {
+export interface OpcionesDelSeguimiento {
   /** Hasta cuándo se espera a Andreani (Date.now()). */
   limite?: number;
   /** El mail de entrega sale después de responder (corridas y avisos) o se espera para contar cómo salió (panel). */
@@ -103,7 +99,7 @@ interface OpcionesDelSeguimiento {
   sinAviso?: boolean;
 }
 
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Compara dos secretos en tiempo constante, sin dejar ver ni el largo. */
 function iguales(a: string, b: string): boolean {
@@ -111,12 +107,12 @@ function iguales(a: string, b: string): boolean {
   return timingSafeEqual(resumen(a), resumen(b));
 }
 
-function esElCron(req: VercelRequest): boolean {
+export function esElCron(req: VercelRequest): boolean {
   const secreto = process.env.CRON_SECRET?.trim();
   return Boolean(secreto) && iguales(req.headers.authorization ?? "", `Bearer ${secreto}`);
 }
 
-async function esAdmin(req: VercelRequest): Promise<boolean> {
+export async function esAdmin(req: VercelRequest): Promise<boolean> {
   const supabase = getSupabaseClient(req);
   return (await getRoleFromRequest(req, supabase)) === "admin";
 }
@@ -133,8 +129,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return await estado(req, res);
       case "aviso":
         return await aviso(req, res);
-      case "actualizar":
-        return await actualizar(req, res);
       default:
         return fail(res, "No existe ese recurso de Andreani.", 404);
     }
@@ -159,7 +153,7 @@ async function llevaProductosDirectos(pedidoId: number): Promise<boolean> {
   return lista.some((p) => p.directo) && lista.some((p) => !p.directo);
 }
 
-function diasDesde(fecha: string | null): number {
+export function diasDesde(fecha: string | null): number {
   if (!fecha) return 0;
   const tiempo = new Date(fecha).getTime();
   return Number.isNaN(tiempo) ? 0 : (Date.now() - tiempo) / (24 * 60 * 60 * 1000);
@@ -180,7 +174,7 @@ function avisoDelSeguimiento(pedido: PedidoConEnvio, s: SeguimientoDeAndreani, f
  * guarda y el paso a entregada se hacen solo si la compra sigue con el mismo transporte y el mismo número que se
  * consultaron: si alguien los corrigió en el panel mientras tanto, la consulta no pisa la corrección.
  */
-async function seguirPedido(pedido: PedidoConEnvio, opciones: OpcionesDelSeguimiento): Promise<ResultadoDelPedido> {
+export async function seguirPedido(pedido: PedidoConEnvio, opciones: OpcionesDelSeguimiento): Promise<ResultadoDelPedido> {
   const supabase = getSupabaseAdmin();
   const base = { id: pedido.id, numero_de_compra: pedido.order_number };
   const ahora = new Date().toISOString();
@@ -255,7 +249,7 @@ function mailDelAviso(aviso: ResultadoDelAviso | undefined): ResultadoDelPedido[
   return aviso.enviado ? { enviado: true } : { enviado: false, motivo: aviso.motivo };
 }
 
-async function leerPedido(id: number): Promise<PedidoConEnvio | null> {
+export async function leerPedido(id: number): Promise<PedidoConEnvio | null> {
   const { data, error } = await getSupabaseAdmin().from("orders").select(COLUMNAS).eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as unknown as PedidoConEnvio | null) ?? null;
@@ -369,69 +363,6 @@ async function estado(req: VercelRequest, res: VercelResponse) {
     direccion_de_avisos: `${sitio()}/api/tienda?modulo=andreani&recurso=aviso`,
     ultima_corrida: ultima && ultima.termino ? ultima : null,
   });
-}
-
-// ── La página del comprador ─────────────────────────────────────────────────
-
-const textoDe = (valor: unknown, largo: number): string => (typeof valor === "string" ? valor.trim().slice(0, largo) : "");
-
-/** La compra que abrió el comprador: con el id y el token del enlace, o con el email y el número de pedido. */
-async function compraDelComprador(cuerpo: Record<string, unknown>): Promise<number | null> {
-  const supabase = getSupabaseAdmin();
-  const id = Math.trunc(Number(cuerpo.id ?? 0));
-  const token = textoDe(cuerpo.token, 200);
-  const email = textoDe(cuerpo.email, 320);
-  const numero = textoDe(cuerpo.numero, 40);
-  // Las mismas funciones que usa la tienda para mostrar la compra: si no la muestran, no se consulta nada.
-  const { data, error } =
-    id > 0 && token
-      ? await supabase.rpc("tienda_pedido", { p_id: id, p_token: token })
-      : email && numero
-        ? await supabase.rpc("tienda_pedido_por_email", { p_email: email, p_numero: numero })
-        : { data: null, error: null };
-  if (error) throw new Error(error.message);
-  const encontrado = Number((data as { id?: unknown } | null)?.id ?? 0);
-  return encontrado > 0 ? encontrado : null;
-}
-
-async function actualizar(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
-  const id = await compraDelComprador((req.body ?? {}) as Record<string, unknown>);
-  if (!id) return fail(res, "No encontramos esa compra.", 404);
-  if (!hayCredencialesDeAndreani()) return ok(res, { actualizado: false });
-
-  const pedido = await leerPedido(id);
-  const ahora = Date.now();
-  const sigueEnCamino =
-    pedido !== null &&
-    pedido.origen === "tienda" &&
-    (pedido.shipping_provider ?? "").toLowerCase() === "andreani" &&
-    pedido.status === "enviado" &&
-    Boolean(pedido.tracking_number) &&
-    diasDesde(pedido.enviado_en ?? pedido.created_at) <= DIAS_DE_SEGUIMIENTO;
-  if (!pedido || !sigueEnCamino) return ok(res, { actualizado: false });
-
-  // Se marca la hora antes de consultar: si otra página ya la marcó en la última hora, no se consulta de nuevo.
-  const hace = new Date(ahora - MINUTOS_ENTRE_CONSULTAS_DEL_COMPRADOR * 60 * 1000).toISOString();
-  const { data: tomadas, error } = await getSupabaseAdmin()
-    .from("orders")
-    .update({ envio_consultado_en: new Date(ahora).toISOString() })
-    .eq("id", id)
-    .eq("shipping_provider", "andreani")
-    .eq("status", "enviado")
-    .or(`envio_consultado_en.is.null,envio_consultado_en.lt."${hace}"`)
-    .select("id");
-  if (error) throw new Error(error.message);
-  if (!tomadas || tomadas.length === 0) return ok(res, { actualizado: false });
-
-  try {
-    const resultado = await seguirPedido(pedido, { limite: ahora + TIEMPO_PARA_EL_COMPRADOR_MS, mailDespues: true });
-    return ok(res, { actualizado: resultado.resultado === "actualizado" || resultado.resultado === "entregado" });
-  } catch (e: unknown) {
-    // Credenciales rechazadas: la página sigue con lo último que se sabía.
-    if (e instanceof ErrorDeCredencialesDeAndreani) return ok(res, { actualizado: false });
-    throw e;
-  }
 }
 
 // ── Avisos de Andreani (Novedades push) ─────────────────────────────────────

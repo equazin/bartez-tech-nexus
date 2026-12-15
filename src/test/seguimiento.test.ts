@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MovimientoDeAndreani, PedidoPublico } from "@/lib/tienda/pedidos";
-import { armarSeguimiento, debeConsultarAndreani, fechaCorta, haceCuanto, nombreDelTransporte } from "@/lib/tienda/seguimiento";
+import type { MovimientoDelEnvio, PedidoPublico } from "@/lib/tienda/pedidos";
+import { armarSeguimiento, debeConsultarElTransporte, fechaCorta, haceCuanto, nombreDelTransporte } from "@/lib/tienda/seguimiento";
 
 // 15/12/2026 a las 10:00 en Argentina.
 const AHORA = new Date("2026-12-15T13:00:00Z");
@@ -35,7 +35,7 @@ function pedido(cambios: Partial<PedidoPublico> = {}): PedidoPublico {
   };
 }
 
-const mov = (fecha: string, evento: string, texto: string, sucursal: string | null = null): MovimientoDeAndreani => ({ fecha, evento, texto, sucursal });
+const mov = (fecha: string, evento: string, texto: string, sucursal: string | null = null): MovimientoDelEnvio => ({ fecha, evento, texto, sucursal });
 
 const EN_CAMINO = {
   estado: "enviado",
@@ -178,18 +178,79 @@ describe("armarSeguimiento", () => {
   });
 });
 
-describe("debeConsultarAndreani", () => {
+describe("con Entregar", () => {
+  const EN_CAMINO_POR_ENTREGAR = { ...EN_CAMINO, transporte: "Entregar", seguimiento: "E001234567" };
+  const conEntregar = (movimientos: MovimientoDelEnvio[], cambios: Partial<PedidoPublico> = {}) =>
+    pedido({
+      ...EN_CAMINO_POR_ENTREGAR,
+      envio: { transporte: "entregar", andreani: false, consultado_en: "2026-12-15T12:48:00Z", vuelve: false, movimientos },
+      ...cambios,
+    });
+
+  it("sin movimientos todavía: cuatro pasos y el enlace a su página", () => {
+    const s = armarSeguimiento(conEntregar([]), AHORA)!;
+    expect(s.titulo).toBe("En camino");
+    expect(s.pasos.map((p) => p.nombre)).toEqual(["Pago acreditado", "En preparación", "Despachado", "Entregado"]);
+    expect(s.enlace).toBe("https://app.entregarweb.com/tracking/E001234567");
+    expect(s.fuente).toBeNull();
+  });
+
+  it("en reparto: sus movimientos, con el nombre de Entregar", () => {
+    const s = armarSeguimiento(
+      conEntregar([
+        mov("2026-12-15T11:30:00Z", "Distribucion", "Salió a distribución"),
+        mov("2026-12-15T08:10:00Z", "AsignadoAVehiculo", "Asignado a un repartidor"),
+        mov("2026-12-14T21:00:00Z", "Admision", "Ingresó a Entregar · Sucursal BUE", "BUE"),
+      ]),
+      AHORA,
+    )!;
+    expect(s.titulo).toBe("Salió a distribución");
+    expect(s.detalle).toBe("Hoy a las 08:30. El repartidor de Entregar lo lleva a tu domicilio.");
+    expect(s.fuente).toBe("Entregar");
+    expect(s.pasos.map((p) => p.estado)).toEqual(["hecho", "hecho", "hecho", "actual", "pendiente"]);
+    expect(s.movimientos[2]).toEqual({ fecha: "2026-12-14T21:00:00Z", texto: "Ingresó a Entregar", lugar: "Sucursal BUE" });
+  });
+
+  it("si Entregar informa la entrega antes de marcarla en el panel, ya se ve entregada", () => {
+    const s = armarSeguimiento(
+      conEntregar([
+        mov("2026-12-15T12:40:00Z", "EnvioEntregado", "Entregado"),
+        mov("2026-12-15T11:30:00Z", "Distribucion", "Salió a distribución"),
+      ]),
+      AHORA,
+    )!;
+    expect(s.titulo).toBe("Entregado");
+    expect(s.detalle).toBe("Entregar informa que lo entregó hoy a las 09:40.");
+    expect(s.pasos.map((p) => p.estado)).toEqual(["hecho", "hecho", "hecho", "hecho", "final"]);
+    expect(s.pasos[4].fecha).toBe("2026-12-15T12:40:00Z");
+  });
+
+  it("con Andreani, la entrega la marca el servidor: el evento solo no la da por entregada", () => {
+    const s = armarSeguimiento(
+      pedido({ ...EN_CAMINO, envio: { andreani: true, consultado_en: null, vuelve: false, movimientos: [mov("2026-12-15T12:40:00Z", "EnvioEntregado", "Entregado")] } }),
+      AHORA,
+    )!;
+    expect(s.pasos[4].estado).toBe("pendiente");
+  });
+});
+
+describe("debeConsultarElTransporte", () => {
   const conAndreani = (consultado_en: string | null, estado = "enviado") =>
     pedido({ ...EN_CAMINO, estado, envio: { andreani: true, consultado_en, vuelve: false, movimientos: [] } });
 
   it("consulta si nunca se consultó o pasó más de una hora", () => {
-    expect(debeConsultarAndreani(conAndreani(null), AHORA)).toBe(true);
-    expect(debeConsultarAndreani(conAndreani("2026-12-15T11:30:00Z"), AHORA)).toBe(true);
+    expect(debeConsultarElTransporte(conAndreani(null), AHORA)).toBe(true);
+    expect(debeConsultarElTransporte(conAndreani("2026-12-15T11:30:00Z"), AHORA)).toBe(true);
   });
 
   it("no consulta si se consultó hace menos de una hora, ni fuera de camino, ni con otro transporte", () => {
-    expect(debeConsultarAndreani(conAndreani("2026-12-15T12:30:00Z"), AHORA)).toBe(false);
-    expect(debeConsultarAndreani(conAndreani(null, "entregado"), AHORA)).toBe(false);
-    expect(debeConsultarAndreani(pedido({ ...EN_CAMINO, transporte: "OCA" }), AHORA)).toBe(false);
+    expect(debeConsultarElTransporte(conAndreani("2026-12-15T12:30:00Z"), AHORA)).toBe(false);
+    expect(debeConsultarElTransporte(conAndreani(null, "entregado"), AHORA)).toBe(false);
+    expect(debeConsultarElTransporte(pedido({ ...EN_CAMINO, transporte: "OCA" }), AHORA)).toBe(false);
+  });
+
+  it("también consulta Entregar", () => {
+    const conEntregar = pedido({ ...EN_CAMINO, envio: { transporte: "entregar", andreani: false, consultado_en: null, vuelve: false, movimientos: [] } });
+    expect(debeConsultarElTransporte(conEntregar, AHORA)).toBe(true);
   });
 });

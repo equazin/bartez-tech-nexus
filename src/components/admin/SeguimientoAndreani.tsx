@@ -44,7 +44,7 @@ export interface CambiosDelSeguimiento {
   entregado_en?: string | null;
 }
 
-interface Movimiento {
+export interface Movimiento {
   texto: string;
   fecha: string | null;
 }
@@ -71,7 +71,7 @@ function tieneSeguimientoDeAndreani(pedido: CompraConSeguimiento): boolean {
 }
 
 /** envio_movimientos es jsonb: se toman solo los movimientos con texto, del más nuevo al más viejo. */
-function movimientosDe(valor: unknown): Movimiento[] {
+export function movimientosDe(valor: unknown): Movimiento[] {
   if (!Array.isArray(valor)) return [];
   const validos = valor.flatMap((crudo): Movimiento[] => {
     if (!crudo || typeof crudo !== "object") return [];
@@ -93,7 +93,7 @@ export function enlaceSeguro(url: string | null | undefined): string | null {
   }
 }
 
-function cambiosDe(compra: CompraConEnvioDeAndreani, entregada: boolean): CambiosDelSeguimiento {
+export function cambiosDe(compra: CompraConEnvioDeAndreani, entregada: boolean): CambiosDelSeguimiento {
   const envio: CambiosDelSeguimiento = {
     ...(compra.tracking_number ? { tracking_number: compra.tracking_number } : {}),
     envio_seguimiento_url: compra.envio_seguimiento_url,

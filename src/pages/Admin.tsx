@@ -2824,8 +2824,14 @@ async function handleCreateSeller() {
                     onActualizado={mezclarEnLaCompra}
                   />
 
-                  {/* Compras de la tienda con Entregar y código guardados: el link a su seguimiento. */}
-                  <SeguimientoEntregar pedido={selectedOrder} />
+                  {/* Compras de la tienda con Entregar y código guardados: lo que dice su página de seguimiento. */}
+                  <SeguimientoEntregar
+                    key={`entregar-${String(selectedOrder.id)}`}
+                    pedido={selectedOrder}
+                    bloqueado={savingLogistics || cambiandoPaso}
+                    onConsultando={setConsultandoAndreani}
+                    onActualizado={mezclarEnLaCompra}
+                  />
 
                   <div className="flex items-center gap-2 mb-4 px-1">
                     <input 

@@ -163,7 +163,7 @@ export default function Compra() {
   usarSeo(pedido ? `Compra ${pedido.numero}` : "Tu compra");
 
   const acceso = useMemo(() => ({ id: Number(id), token }), [id, token]);
-  // Andreani informó algo nuevo: se vuelve a cargar la compra.
+  // El transporte informó algo nuevo: se vuelve a cargar la compra.
   const recargar = useCallback(() => {
     obtenerPedido(acceso.id, acceso.token)
       .then((p) => p && setPedido(p))

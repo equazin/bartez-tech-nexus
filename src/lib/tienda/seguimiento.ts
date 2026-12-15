@@ -1,19 +1,22 @@
 import { textoDeDemora } from "@/lib/tienda/envios";
-import type { MovimientoDeAndreani, PedidoPublico } from "@/lib/tienda/pedidos";
+import type { MovimientoDelEnvio, PedidoPublico, TransporteConSeguimiento } from "@/lib/tienda/pedidos";
 
 /**
  * El estado del envío que ve el comprador en la página de la compra y en "Seguir mi compra".
  *
  * Los pasos usan las fechas que se cargan en el panel al cambiar el estado (pagado, preparando, enviado y entregado).
- * Con Andreani conectado se suman sus movimientos, en palabras simples, y un paso más: "En distribución" o, con retiro
- * en sucursal, "Listo para retirar". Con los demás transportes (o si Andreani todavía no informó nada) queda el
- * botón para seguirlo en la página del transporte.
+ * Con Andreani (conectado) y con Entregar se suman sus movimientos, en palabras simples, y un paso más: "En
+ * distribución" o, con retiro en sucursal, "Listo para retirar". Con los demás transportes (o si el transporte todavía
+ * no informó nada) queda el botón para seguirlo en la página del transporte.
+ *
+ * Entregar no pasa la compra a entregada: si informa la entrega antes de que se marque en el panel, la tarjeta ya la
+ * muestra entregada, con lo que dice Entregar.
  */
 
-/** Las fechas se muestran en hora de Argentina, la del comprador y la de Andreani. */
+/** Las fechas se muestran en hora de Argentina, la del comprador y la de los transportes. */
 export const ZONA_HORARIA = "America/Argentina/Buenos_Aires";
 
-/** Al abrir la compra se vuelve a consultar Andreani si la última consulta tiene más de una hora. */
+/** Al abrir la compra se vuelve a consultar el transporte si la última consulta tiene más de una hora. */
 export const MINUTOS_ENTRE_CONSULTAS = 60;
 
 const ESTADOS_CON_SEGUIMIENTO = ["pagado", "preparando", "enviado", "entregado"];
@@ -41,12 +44,14 @@ export interface SeguimientoDelEnvio {
   titulo: string;
   detalle: string;
   pasos: PasoDelEnvio[];
-  /** Los movimientos de Andreani, del más nuevo al más viejo. Vacío con los demás transportes. */
+  /** Los movimientos del transporte, del más nuevo al más viejo. Vacío con los que no se consultan. */
   movimientos: MovimientoVisible[];
   transporte: string | null;
+  /** El transporte que informó los movimientos ("Andreani" o "Entregar"), si hay movimientos. */
+  fuente: string | null;
   numero: string | null;
   enlace: string | null;
-  /** Cuándo se le preguntó a Andreani por última vez, si se muestran sus movimientos. */
+  /** Cuándo se le preguntó al transporte por última vez, si se muestran sus movimientos. */
   consultadoEn: string | null;
 }
 
@@ -115,33 +120,45 @@ export function nombreDelTransporte(transporte: string | null | undefined): stri
   return clave in NOMBRES_DE_TRANSPORTE ? NOMBRES_DE_TRANSPORTE[clave] : limpio;
 }
 
-/** El enlace al seguimiento: el que se cargó o, con Andreani, su página pública. */
+/** El transporte que se consulta solo, si la compra va con uno. Las compras leídas antes de sumar Entregar no lo dicen. */
+function transporteSeguido(pedido: PedidoPublico): TransporteConSeguimiento | null {
+  if (!pedido.envio) return null;
+  return pedido.envio.transporte ?? (pedido.envio.andreani ? "andreani" : null);
+}
+
+const PAGINAS_DE_SEGUIMIENTO: Record<TransporteConSeguimiento, string> = {
+  andreani: "https://www.andreani.com/envio/",
+  entregar: "https://app.entregarweb.com/tracking/",
+};
+
+/** El enlace al seguimiento: el que se cargó o la página pública de Andreani o de Entregar. */
 function enlaceDelEnvio(pedido: PedidoPublico): string | null {
   if (pedido.seguimiento_url) return pedido.seguimiento_url;
-  if (pedido.envio?.andreani && pedido.seguimiento) return `https://www.andreani.com/envio/${encodeURIComponent(pedido.seguimiento.trim())}`;
+  const seguido = transporteSeguido(pedido);
+  if (seguido && pedido.seguimiento) return `${PAGINAS_DE_SEGUIMIENTO[seguido]}${encodeURIComponent(pedido.seguimiento.trim())}`;
   return null;
 }
 
-// ── Movimientos de Andreani ──────────────────────────────────────────────────
+// ── Movimientos del transporte ───────────────────────────────────────────────
 
-const evento = (m: MovimientoDeAndreani) => (m.evento ?? "").toLowerCase().replace(/[^a-z]/g, "");
+const evento = (m: MovimientoDelEnvio) => (m.evento ?? "").toLowerCase().replace(/[^a-z]/g, "");
 const EVENTOS_DE_REPARTO = new Set(["distribucion", "visita"]);
 const EVENTOS_DE_SUCURSAL = new Set(["comienzocustodiaensucursal", "asignacionacaja", "incorporarmarcadecustodia"]);
 
 /** El texto sin la sucursal del final, que se muestra aparte. */
-function textoPrincipal(m: MovimientoDeAndreani): string {
+function textoPrincipal(m: MovimientoDelEnvio): string {
   const sufijo = m.sucursal ? ` · Sucursal ${m.sucursal}` : "";
   return sufijo && m.texto.endsWith(sufijo) ? m.texto.slice(0, -sufijo.length) : m.texto;
 }
 
-const lugarDe = (m: MovimientoDeAndreani) => (m.sucursal ? `Sucursal ${m.sucursal}` : null);
+const lugarDe = (m: MovimientoDelEnvio) => (m.sucursal ? `Sucursal ${m.sucursal}` : null);
 
 // ── El seguimiento ───────────────────────────────────────────────────────────
 
-/** Con Andreani y la compra en camino: hay que volver a consultar si la última consulta tiene más de una hora. */
-export function debeConsultarAndreani(pedido: PedidoPublico, ahora: Date): boolean {
-  if (!pedido.envio?.andreani || pedido.estado !== "enviado" || !pedido.seguimiento) return false;
-  const consultado = fechaValida(pedido.envio.consultado_en);
+/** Con Andreani o Entregar y la compra en camino: hay que volver a consultar si la última consulta tiene más de una hora. */
+export function debeConsultarElTransporte(pedido: PedidoPublico, ahora: Date): boolean {
+  if (!transporteSeguido(pedido) || pedido.estado !== "enviado" || !pedido.seguimiento) return false;
+  const consultado = fechaValida(pedido.envio?.consultado_en);
   return !consultado || ahora.getTime() - consultado.getTime() > MINUTOS_ENTRE_CONSULTAS * 60_000;
 }
 
@@ -149,22 +166,28 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
   if (!ESTADOS_CON_SEGUIMIENTO.includes(pedido.estado)) return null;
 
   const enSucursal = pedido.envio_opcion === "sucursal";
-  const transporte = nombreDelTransporte(pedido.transporte);
-  const movimientos = (pedido.envio?.andreani ? pedido.envio.movimientos : []).filter((m) => m.texto);
-  const conAndreani = movimientos.length > 0;
+  const seguido = transporteSeguido(pedido);
+  const transporte = nombreDelTransporte(pedido.transporte) ?? nombreDelTransporte(seguido);
+  const movimientos = (seguido ? (pedido.envio?.movimientos ?? []) : []).filter((m) => m.texto);
+  const conMovimientos = movimientos.length > 0;
+  const fuente = conMovimientos ? nombreDelTransporte(seguido) : null;
   const vuelve = Boolean(pedido.envio?.vuelve);
-  const entregado = pedido.estado === "entregado";
+  const ultimo = movimientos[0] ?? null;
+  // Entregar lo entregó y todavía no se marcó en el panel. (En Andreani "EnvioEntregado" también puede ser la vuelta al
+  // remitente, y la compra pasa sola a entregada.)
+  const informaLaEntrega = pedido.estado === "enviado" && seguido === "entregar" && ultimo !== null && evento(ultimo) === "envioentregado";
+  const entregado = pedido.estado === "entregado" || informaLaEntrega;
   // El último tramo: en reparto hacia el domicilio, o esperando en la sucursal para que lo retiren.
   const tramo = movimientos.find((m) => (enSucursal ? EVENTOS_DE_SUCURSAL : EVENTOS_DE_REPARTO).has(evento(m))) ?? null;
   const masViejo = movimientos[movimientos.length - 1] ?? null;
-  const ultimo = movimientos[0] ?? null;
 
   const base: Array<Omit<PasoDelEnvio, "estado">> = [
     { nombre: "Pago acreditado", fecha: pedido.pagado_en, icono: "pago", detalle: null },
     { nombre: "En preparación", fecha: pedido.preparando_en ?? null, icono: "caja", detalle: null },
   ];
-  const final: Omit<PasoDelEnvio, "estado"> = { nombre: enSucursal ? "Retirado" : "Entregado", fecha: pedido.entregado_en ?? null, icono: "listo", detalle: null };
-  const lista = conAndreani
+  const fechaDeEntrega = pedido.entregado_en ?? (informaLaEntrega ? ultimo.fecha : null);
+  const final: Omit<PasoDelEnvio, "estado"> = { nombre: enSucursal ? "Retirado" : "Entregado", fecha: fechaDeEntrega, icono: "listo", detalle: null };
+  const lista = conMovimientos
     ? [
         ...base,
         { nombre: "En camino", fecha: pedido.enviado_en ?? masViejo?.fecha ?? null, icono: "camion" as const, detalle: null },
@@ -176,7 +199,7 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
     : [...base, { nombre: "Despachado", fecha: pedido.enviado_en ?? null, icono: "camion" as const, detalle: null }, final];
 
   const actual =
-    pedido.estado === "pagado" ? 0 : pedido.estado === "preparando" ? 1 : entregado ? lista.length - 1 : conAndreani && tramo && !vuelve ? 3 : 2;
+    pedido.estado === "pagado" ? 0 : pedido.estado === "preparando" ? 1 : entregado ? lista.length - 1 : conMovimientos && tramo && !vuelve ? 3 : 2;
   const pasos: PasoDelEnvio[] = lista.map((paso, i) => {
     const estado: EstadoDelPaso = i < actual ? "hecho" : i > actual ? "pendiente" : entregado ? "final" : "actual";
     return { ...paso, estado, fecha: estado === "pendiente" ? null : paso.fecha, detalle: estado === "actual" ? paso.detalle : null };
@@ -193,11 +216,15 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
   } else if (pedido.estado === "preparando") {
     titulo = "Estamos preparando tu compra";
     detalle = conDemora("Cuando la despachemos, vas a ver acá el número de seguimiento.");
+  } else if (informaLaEntrega) {
+    titulo = enSucursal ? "Retirado" : "Entregado";
+    const fecha = fechaValida(ultimo.fecha);
+    detalle = `${fuente} informa que ${enSucursal ? "lo retiraste" : "lo entregó"}${fecha ? ` ${cuando(fecha, ahora)}` : ""}.`;
   } else if (entregado) {
     titulo = enSucursal ? "Retirado" : "Entregado";
     const fecha = fechaValida(pedido.entregado_en);
     detalle = `${fecha ? `${enSucursal ? "Lo retiraste" : "Lo recibiste"} ${queFecha(fecha, ahora)}. ` : ""}Gracias por comprar en Teqo.`;
-  } else if (conAndreani && ultimo) {
+  } else if (conMovimientos && ultimo) {
     titulo = textoPrincipal(ultimo);
     const fecha = fechaValida(ultimo.fecha);
     const cuandoFue = fecha ? `${conMayuscula(cuando(fecha, ahora))}.` : "";
@@ -205,9 +232,9 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
       detalle = `${cuandoFue} Si tenés dudas, respondé el email de la compra.`.trim();
     } else if (tramo && enSucursal) {
       const desde = fechaValida(tramo.fecha);
-      detalle = `Te espera en ${tramo.sucursal ? `la Sucursal ${tramo.sucursal}` : "la sucursal"} de Andreani${desde ? ` desde ${queFecha(desde, ahora)}` : ""}. Para retirarlo, llevá tu DNI y el número de seguimiento.`;
+      detalle = `Te espera en ${tramo.sucursal ? `la Sucursal ${tramo.sucursal}` : "la sucursal"} de ${fuente}${desde ? ` desde ${queFecha(desde, ahora)}` : ""}. Para retirarlo, llevá tu DNI y el número de seguimiento.`;
     } else if (tramo === ultimo && evento(ultimo) === "distribucion") {
-      detalle = `${cuandoFue} El repartidor de Andreani lo lleva a tu domicilio.`.trim();
+      detalle = `${cuandoFue} El repartidor de ${fuente} lo lleva a tu domicilio.`.trim();
     } else {
       detalle = cuandoFue ? `${cuandoFue.slice(0, -1)}${ultimo.sucursal ? `, en la Sucursal ${ultimo.sucursal}` : ""}.` : "";
     }
@@ -225,9 +252,10 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
     pasos,
     movimientos: movimientos.map((m) => ({ fecha: m.fecha, texto: textoPrincipal(m), lugar: lugarDe(m) })),
     transporte,
+    fuente,
     numero: pedido.estado === "enviado" || entregado ? (pedido.seguimiento?.trim() || null) : null,
     enlace: pedido.estado === "enviado" || entregado ? enlaceDelEnvio(pedido) : null,
-    consultadoEn: conAndreani ? (pedido.envio?.consultado_en ?? null) : null,
+    consultadoEn: conMovimientos ? (pedido.envio?.consultado_en ?? null) : null,
   };
 }
 
@@ -236,9 +264,9 @@ export function armarSeguimiento(pedido: PedidoPublico, ahora: Date = new Date()
 /** Cómo abrió la compra el comprador: con el enlace del email (id y token) o con su email y el número de pedido. */
 export type AccesoALaCompra = { id: number; token: string } | { email: string; numero: string };
 
-/** Le pide al servidor que vuelva a consultar Andreani. Devuelve si hay algo nuevo para mostrar. */
+/** Le pide al servidor que vuelva a consultar el transporte. Devuelve si hay algo nuevo para mostrar. */
 export async function actualizarSeguimiento(acceso: AccesoALaCompra): Promise<boolean> {
-  const respuesta = await fetch("/api/tienda?modulo=andreani&recurso=actualizar", {
+  const respuesta = await fetch("/api/tienda?modulo=seguimiento&recurso=actualizar", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(acceso),
