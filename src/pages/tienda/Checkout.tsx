@@ -112,7 +112,7 @@ export default function Checkout() {
   const { pathname, search } = useLocation();
   const { user } = useAuth();
   const [parametros] = useSearchParams();
-  const { lineas, subtotal, subtotalPorMedio, serviciosElegidos, itemsDeEnvio, claveDeEnvio, cargando, listoParaComprar } = useCarritoDetallado();
+  const { lineas, subtotal, subtotalPorMedio, serviciosElegidos, itemsDeEnvio, claveDeEnvio, cargando, todoLeido, listoParaComprar } = useCarritoDetallado();
   // Al salir a Mercado Pago la dirección de la pestaña queda en la de la compra. Si el comprador vuelve atrás, el
   // navegador puede restaurar esta pantalla tal como quedó (el checkout, ya sin carrito): se recarga para que
   // muestre la compra, con su botón para pagar.
@@ -147,10 +147,11 @@ export default function Checkout() {
 
   const checkoutMedido = useRef(false);
   useEffect(() => {
-    if (checkoutMedido.current || cargando || lineas.length === 0) return;
+    // Espera a que los productos estén leídos: antes, el valor da 0 y no hay items (en el primer render `cargando` todavía es false).
+    if (checkoutMedido.current || cargando || !todoLeido || lineas.length === 0) return;
     checkoutMedido.current = true;
     medirInicioDeCheckout(lineas, subtotalDelMedio);
-  }, [cargando, lineas, subtotalDelMedio]);
+  }, [cargando, todoLeido, lineas, subtotalDelMedio]);
 
   useEffect(() => {
     let cancelado = false;
