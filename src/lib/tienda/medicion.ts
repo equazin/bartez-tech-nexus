@@ -66,7 +66,7 @@ declare global {
 let permisoEnMemoria: Permiso | null = null;
 let activada = false;
 let llegadaDesdeAnuncio: ReadonlyArray<readonly [string, string]> = [];
-let compraEnEspera: PedidoPublico | null = null;
+let compraEnEspera: { pedido: PedidoPublico; token?: string } | null = null;
 
 /**
  * Se llama una vez, al cargar la página: recuerda solo en memoria (ni cookie ni almacenamiento) los parámetros de anuncio
@@ -269,9 +269,9 @@ function seCuenta(pedido: PedidoPublico): boolean {
 /** Si la persona acepta las cookies con la compra en pantalla, se cuenta en ese momento. */
 function medirCompraEnEspera(): void {
   if (!compraEnEspera) return;
-  const pedido = compraEnEspera;
+  const { pedido, token } = compraEnEspera;
   compraEnEspera = null;
-  medirCompra(pedido);
+  medirCompra(pedido, token);
 }
 
 /**
@@ -279,10 +279,10 @@ function medirCompraEnEspera(): void {
  * que ya cuenta (ver `seCuenta`). El número de pedido va como id: Google y Meta no cuentan dos veces el mismo. El valor
  * no incluye el envío.
  */
-export function medirCompra(pedido: PedidoPublico): void {
+export function medirCompra(pedido: PedidoPublico, token?: string): void {
   if (!seCuenta(pedido)) return;
   if (!activada) {
-    compraEnEspera = pedido;
+    compraEnEspera = { pedido, token };
     return;
   }
   const clave = `teqo:compra-medida:${pedido.numero}`;
@@ -310,5 +310,24 @@ export function medirCompra(pedido: PedidoPublico): void {
   );
   if (CUENTAS.googleAds) {
     window.gtag("event", "conversion", { send_to: `${CUENTAS.googleAds.id}/${CUENTAS.googleAds.compra}`, value: valor, currency: MONEDA, transaction_id: pedido.numero });
+  }
+  if (CUENTAS.pixelDeMeta && token) reenviarCompraAMeta(pedido.id, token);
+}
+
+/**
+ * La misma compra, desde el servidor, a la API de Conversiones de Meta (mismo id de evento: Meta la cuenta una vez).
+ * El servidor lee el valor de la base; si no tiene el token de Meta cargado, no hace nada. Nunca tira.
+ */
+function reenviarCompraAMeta(id: number, token: string): void {
+  try {
+    void fetch("/api/tienda?modulo=medicion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, token }),
+      keepalive: true,
+      credentials: "same-origin",
+    }).catch(() => undefined);
+  } catch {
+    // Sin red o sin fetch: queda el píxel.
   }
 }

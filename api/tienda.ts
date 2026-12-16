@@ -6,6 +6,7 @@ import cuenta from "./_tienda/cuenta.js";
 import envios from "./_tienda/envios.js";
 import feed from "./_tienda/feed.js";
 import legal from "./_tienda/legal.js";
+import medicion from "./_tienda/medicion.js";
 import opiniones from "./_tienda/opiniones.js";
 import orders from "./_tienda/orders.js";
 import pagina from "./_tienda/pagina.js";
@@ -26,6 +27,7 @@ import sincronizacion from "./_tienda/sincronizacion.js";
  * Los recordatorios de compras y carritos sin terminar: /api/tienda?modulo=recordatorios (la base, la tienda y el panel).
  * Las opiniones de compras verificadas: /api/tienda?modulo=opiniones (la base, el formulario del mail y el panel).
  * El feed de productos para Google sale por /feed-google.xml (modulo=feed).
+ * La compra que cuenta la página de la compra, reenviada a la API de Conversiones de Meta: modulo=medicion.
  * Las direcciones de categoría o de producto sin página propia en el despliegue pasan por modulo=pagina, que
  * responde 200 o 404 según existan.
  */
@@ -34,7 +36,7 @@ export const config = { maxDuration: 60 };
 
 type Manejador = (req: VercelRequest, res: VercelResponse) => Promise<unknown> | unknown;
 
-const MODULOS: Record<string, Manejador> = { andreani, checkout, cuenta, envios, feed, legal, opiniones, orders, pagina, pagos, precios, recordatorios, seguimiento, sincronizacion };
+const MODULOS: Record<string, Manejador> = { andreani, checkout, cuenta, envios, feed, legal, medicion, opiniones, orders, pagina, pagos, precios, recordatorios, seguimiento, sincronizacion };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const modulo = typeof req.query.modulo === "string" ? req.query.modulo : "";

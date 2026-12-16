@@ -171,8 +171,8 @@ export default function Compra() {
   }, [acceso]);
 
   useEffect(() => {
-    if (pedido) medirCompra(pedido);
-  }, [pedido]);
+    if (pedido) medirCompra(pedido, acceso.token);
+  }, [pedido, acceso.token]);
 
   // Al volver con "atrás" (por ejemplo desde Mercado Pago) el navegador puede restaurar la página tal como quedó:
   // se recarga para mostrar el estado real de la compra.
