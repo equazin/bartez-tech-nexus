@@ -115,13 +115,14 @@ export function TarjetaProducto({ producto, conComparar = false, className }: Pr
             <span className="text-sm text-texto-placa">Sin foto</span>
           )}
         </Link>
-        <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5">
+        {/* A lo ancho de la foto: "Idea de regalo" va a la derecha y, si no entra al lado de las otras, baja a su propio renglón. */}
+        <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap gap-1.5">
           {hayOferta && (
             <span className="rounded-chip bg-primary px-2.5 py-1 text-xs font-bold tabular-nums text-primary-foreground">{descuento >= 1 ? `−${descuento} %` : "Oferta"}</span>
           )}
           {producto.pocas_unidades && producto.hay_stock && <span className="rounded-chip bg-background px-2 py-1 text-[11px] font-bold">Últimas unidades</span>}
+          <IdeaDeRegalo productoId={producto.id} />
         </div>
-        <IdeaDeRegalo productoId={producto.id} />
       </div>
 
       {/* Cada fila va siempre, aunque esté vacía: si faltara una, las de abajo se correrían a la fila de otra parte. */}

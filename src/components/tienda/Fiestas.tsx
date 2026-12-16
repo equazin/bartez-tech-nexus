@@ -278,12 +278,12 @@ export function RegalosPorPresupuesto() {
 
 // ── La etiqueta de las tarjetas y el saludo del pie ──────────────────────────
 
-/** "Idea de regalo" sobre la foto de la tarjeta, en los productos elegidos en el panel. */
+/** "Idea de regalo" entre las etiquetas de la foto de la tarjeta, en los productos elegidos en el panel. */
 export function IdeaDeRegalo({ productoId }: { productoId: number }) {
   const { etapa, datos } = useFiestas();
   if (!etapa || !datos.ideas_de_regalo.includes(productoId)) return null;
   return (
-    <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-[5px] rounded-chip border border-border bg-card py-[3px] pl-[7px] pr-[9px] text-[11px] font-bold leading-tight text-foreground">
+    <span className="ml-auto inline-flex items-center gap-[5px] whitespace-nowrap rounded-chip border border-border bg-card py-[3px] pl-[7px] pr-[9px] text-[11px] font-bold leading-tight text-foreground">
       <Gift className="h-3 w-3 text-primary" aria-hidden />
       Idea de regalo
     </span>
