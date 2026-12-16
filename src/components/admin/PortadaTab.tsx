@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  * en el orden de la lista; sin ninguna, la primera PC armada.
  */
 
-type Destino = "ofertas" | "categoria" | "producto" | "armador" | "busqueda";
+type Destino = "ofertas" | "categoria" | "producto" | "armador" | "busqueda" | "regalos";
 
 interface Portada {
   id: string | null;
@@ -54,6 +54,7 @@ const DESTINOS: Array<{ id: Destino; nombre: string }> = [
   { id: "producto", nombre: "Un producto" },
   { id: "armador", nombre: "Armá tu PC" },
   { id: "busqueda", nombre: "Una búsqueda" },
+  { id: "regalos", nombre: "Guía de regalos" },
 ];
 
 const GRUPOS_DE_DISENOS: Array<DisenoDeBanner["grupo"]> = ["Teqo", "Eventos", "Marcas"];
@@ -61,6 +62,7 @@ const GRUPOS_DE_DISENOS: Array<DisenoDeBanner["grupo"]> = ["Teqo", "Eventos", "M
 function destinoDe(enlace: string): Destino {
   if (enlace.startsWith("/buscar")) return "busqueda";
   if (enlace.startsWith("/arma-tu-pc")) return "armador";
+  if (enlace.startsWith("/regalos")) return "regalos";
   if (enlace === "/ofertas") return "ofertas";
   return "categoria";
 }
@@ -187,6 +189,7 @@ export function PortadaTab() {
     setBusqueda("");
     if (destino === "ofertas") cambiar({ destino_tipo: destino, enlace: "/ofertas" });
     else if (destino === "armador") cambiar({ destino_tipo: destino, enlace: "/arma-tu-pc" });
+    else if (destino === "regalos") cambiar({ destino_tipo: destino, enlace: "/regalos" });
     else if (destino === "categoria") cambiar({ destino_tipo: destino, enlace: categorias[0] ? `/${categorias[0].slug}` : "/ofertas" });
     else if (destino === "busqueda") cambiar({ destino_tipo: destino, enlace: `/buscar?q=${encodeURIComponent(busquedaDestino.trim() || "ofertas")}` });
     else cambiar({ destino_tipo: destino });

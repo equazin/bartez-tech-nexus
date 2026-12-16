@@ -6,6 +6,7 @@ import { listarCategorias, type CategoriaPublica } from "@/lib/tienda/catalogo";
 import { enMinuscula, enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { abrirAvisoDeCookies } from "@/lib/tienda/medicion";
 import { DataFiscal } from "./DataFiscal";
+import { SaludoDeFiestas } from "./Fiestas";
 
 const DEFENSA_DEL_CONSUMIDOR = "https://www.argentina.gob.ar/defensadelconsumidor";
 
@@ -72,6 +73,7 @@ export function Pie() {
   return (
     <footer data-tema="nocturno" className="mt-16 bg-background text-foreground">
       <div className="container mx-auto flex flex-col gap-9 px-4 pb-6 pt-12">
+        <SaludoDeFiestas />
         <div className="flex flex-wrap gap-x-12 gap-y-9">
           <div className="flex min-w-[260px] flex-[1.4] flex-col gap-3.5">
             <img src="/marca/teqo-encendido-fondo-oscuro.svg" alt="teqo." width={2083} height={966} className="h-10 w-auto self-start" />

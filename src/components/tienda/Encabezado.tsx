@@ -10,6 +10,7 @@ import { useEsCelular } from "@/lib/tienda/pantalla";
 import { categoriaElegida, useSugerenciasDeBusqueda } from "@/lib/tienda/sugerenciasDeBusqueda";
 import { cn } from "@/lib/utils";
 import { PanelDeBusqueda, rutaDeResultados } from "./PanelDeBusqueda";
+import { AccesoARegalos, FranjaDeFiestas, GuirnaldaDelEncabezado } from "./Fiestas";
 
 function useCategoriasConProductos(): CategoriaPublica[] {
   const [categorias, setCategorias] = useState<CategoriaPublica[]>([]);
@@ -305,6 +306,7 @@ function MenuDeCategorias({ categorias, compacto = false }: { categorias: Catego
               );
             })}
             <li className="flex flex-wrap gap-2 py-4">
+              <AccesoARegalos className="h-10 px-4 text-sm" />
               <Link to="/ofertas" className="flex h-10 items-center gap-2 rounded-chip bg-primary px-4 text-sm font-bold text-primary-foreground">
                 <Tag className="h-4 w-4" aria-hidden />
                 Ofertas
@@ -413,6 +415,10 @@ function NavegacionPorCategoria({ categorias }: { categorias: CategoriaPublica[]
     <div className="border-t border-border">
       <nav aria-label="Categorías" className="container mx-auto flex items-center justify-between gap-6 overflow-x-auto px-4 [scrollbar-width:none]">
         <ul className="flex shrink-0 items-center gap-1">
+          {/* En las fiestas, la guía de regalos va antes que las ofertas; fuera de fechas no ocupa lugar. */}
+          <li className="empty:hidden">
+            <AccesoARegalos className="h-8 pl-3 pr-4 text-[15px]" />
+          </li>
           {/* Las ofertas van primero y en rojo: es lo único de la barra que no es una categoría y tiene que verse sin buscarlo. */}
           <li className="pr-2">
             <NavLink
@@ -513,6 +519,7 @@ export function Encabezado() {
   const [montado, setMontado] = useState(false);
   const conBarraDeCompra = useBarraDeCompraVisible();
   const celular = useEsCelular();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     let cuadro = 0;
@@ -541,6 +548,7 @@ export function Encabezado() {
     <>
       {montado && <EncabezadoCompacto categorias={categorias} visible={pasado && !(conBarraDeCompra && !celular)} />}
       <header ref={cabecera} className="relative z-40 bg-card">
+        <FranjaDeFiestas />
         <FranjaDeServicio />
         <div className="container mx-auto flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
           <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Teqo, inicio">
@@ -561,6 +569,8 @@ export function Encabezado() {
           </div>
         </div>
         <NavegacionPorCategoria categorias={categorias} />
+        {/* En el inicio las luces ya están en la portada: la guirnalda cuelga solo en las páginas interiores. */}
+        {pathname !== "/" && <GuirnaldaDelEncabezado />}
       </header>
     </>
   );

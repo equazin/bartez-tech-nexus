@@ -26,6 +26,7 @@ const OpinionesTab = lazy(() => import("@/components/admin/OpinionesTab").then((
 const ArrepentimientosTab = lazy(() => import("@/components/admin/ArrepentimientosTab").then((m) => ({ default: m.ArrepentimientosTab })));
 const SeccionesInicioTab = lazy(() => import("@/components/admin/SeccionesInicioTab").then((m) => ({ default: m.SeccionesInicioTab })));
 const PortadaTab = lazy(() => import("@/components/admin/PortadaTab").then((m) => ({ default: m.PortadaTab })));
+const FiestasEnElPanel = lazy(() => import("@/components/admin/FiestasEnElPanel").then((m) => ({ default: m.FiestasEnElPanel })));
 const PcArmadasTab = lazy(() => import("@/components/admin/PcArmadasTab").then((m) => ({ default: m.PcArmadasTab })));
 const ServiciosTiendaTab = lazy(() => import("@/components/admin/ServiciosTiendaTab").then((m) => ({ default: m.ServiciosTiendaTab })));
 const TextosLegalesTab = lazy(() => import("@/components/admin/TextosLegalesTab").then((m) => ({ default: m.TextosLegalesTab })));
@@ -216,7 +217,11 @@ export function AdminCommercialTabs({
       </KeepAliveTab>
 
       <KeepAliveTab active={activeTab === "portada"} id="portada">
-        <PortadaTab />
+        <div className="flex flex-col gap-8">
+          {/* Solo durante las fiestas: las fechas de los envíos y las ideas de regalo. */}
+          <FiestasEnElPanel />
+          <PortadaTab />
+        </div>
       </KeepAliveTab>
 
       <KeepAliveTab active={activeTab === "pc_armadas"} id="pc_armadas">

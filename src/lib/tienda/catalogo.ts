@@ -136,18 +136,24 @@ export interface OpcionesDeListado {
   marcaId?: string | null;
   soloOfertas?: boolean;
   soloConStock?: boolean;
+  /** Solo los que cuestan más que esto (sin incluirlo), con transferencia. */
+  precioMayorQue?: number | null;
+  /** Solo los que cuestan hasta esto (incluido), con transferencia. */
+  precioHasta?: number | null;
   orden?: OrdenDelCatalogo;
   pagina?: number;
   porPagina?: number;
 }
 
 export async function listarProductos(opciones: OpcionesDeListado = {}): Promise<{ productos: ProductoPublico[]; total: number }> {
-  const { categoriaIds, marcaId, soloOfertas, soloConStock, orden = "destacados", pagina = 0, porPagina = POR_PAGINA } = opciones;
+  const { categoriaIds, marcaId, soloOfertas, soloConStock, precioMayorQue, precioHasta, orden = "destacados", pagina = 0, porPagina = POR_PAGINA } = opciones;
   let consulta = supabase.from("tienda_productos").select(COLUMNAS, { count: "exact" });
   if (categoriaIds && categoriaIds.length > 0) consulta = consulta.in("categoria_id", categoriaIds);
   if (marcaId) consulta = consulta.eq("marca_id", marcaId);
   if (soloOfertas) consulta = consulta.eq("oferta", true);
   if (soloConStock) consulta = consulta.eq("hay_stock", true);
+  if (typeof precioMayorQue === "number") consulta = consulta.gt("precio_final_ars", precioMayorQue);
+  if (typeof precioHasta === "number") consulta = consulta.lte("precio_final_ars", precioHasta);
   consulta = conOrden(consulta, orden);
   const desde = pagina * porPagina;
   const { data, error, count } = await consulta.range(desde, desde + porPagina - 1);

@@ -35,6 +35,7 @@ import { CUOTAS_SIN_INTERES, MEDIO_CON_CUOTAS, medioEnFrase, preciosDe } from "@
 import { datosClaveConEtiqueta, paresDeFicha } from "@/lib/tienda/ficha";
 import { enlaceDeWhatsApp, useContenidoLegal } from "@/lib/tienda/legal";
 import { PortadaDelInicio } from "@/components/tienda/PortadaDestacada";
+import { AvisoDeEnviosDeFiestas } from "@/components/tienda/Fiestas";
 import { CLAVES_PARA_COMPARAR, MAXIMO_EN_CARRUSEL, MAXIMO_EN_GRILLA, type ConfigDeSeccion, type SeccionDelInicio } from "@/lib/tienda/seccionesInicio";
 import { cn } from "@/lib/utils";
 
@@ -202,6 +203,8 @@ export function Portada({ raices, fotos, accesosAparte = false }: { raices: Cate
           </li>
         ))}
       </ul>
+      {/* En las fiestas, las fechas de los envíos que cargó el panel; sin fechas no hay aviso. */}
+      <AvisoDeEnviosDeFiestas />
     </Bloque>
   );
 }

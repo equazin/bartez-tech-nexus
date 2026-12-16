@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type DependencyList } from "react";
 import { Tienda } from "@/components/tienda/Tienda";
 import { AccesosDeLaPortada, BloqueDeCategoria, ParDeCategorias, SeccionDelInicioVista, esSeccionDeCategoria } from "@/components/tienda/SeccionesDelInicio";
 import { OpinionesDeLaTiendaInicio } from "@/components/tienda/opiniones/OpinionesDeLaTiendaInicio";
+import { RegalosPorPresupuesto } from "@/components/tienda/Fiestas";
 import { fotosPorCategoria, listarCategorias } from "@/lib/tienda/catalogo";
 import { recordarSecciones, seccionesConocidas, sonIguales } from "@/lib/tienda/datosDelInicio";
 import { useEsCelular } from "@/lib/tienda/pantalla";
@@ -94,6 +95,8 @@ export default function Inicio() {
           <Fragment key={s.id}>
             {indice === indiceDeLaAyuda && <OpinionesDeLaTiendaInicio />}
             {bloque(s)}
+            {/* En las fiestas, los regalos por presupuesto van debajo de la portada; fuera de fechas no dibuja nada. */}
+            {s.tipo === "portada" && <RegalosPorPresupuesto />}
             {esCelular && indice === accesosDespuesDe && <AccesosDeLaPortada raices={raices} fotos={fotos} aparte />}
           </Fragment>
         ))}

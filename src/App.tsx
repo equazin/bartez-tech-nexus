@@ -21,6 +21,7 @@ const Buscar = lazy(() => import("./pages/tienda/Buscar"));
 const Comparar = lazy(() => import("./pages/tienda/Comparar"));
 const ArmaTuPc = lazy(() => import("./pages/tienda/ArmaTuPc"));
 const Vista = lazy(() => import("./pages/tienda/Vista"));
+const Regalos = lazy(() => import("./pages/tienda/Regalos"));
 const Carrito = lazy(() => import("./pages/tienda/Carrito"));
 const Checkout = lazy(() => import("./pages/tienda/Checkout"));
 const Compra = lazy(() => import("./pages/tienda/Compra"));
@@ -125,6 +126,7 @@ const App = () => (
                       <Route path="/arma-tu-pc" element={<ArmaTuPc />} />
                       <Route path="/ofertas" element={<Vista tipo="ofertas" />} />
                       <Route path="/nuevos-ingresos" element={<Vista tipo="nuevos" />} />
+                      <Route path="/regalos" element={<Regalos />} />
                       <Route path="/carrito" element={<Carrito />} />
                       <Route path="/cart" element={<Navigate to="/carrito" replace />} />
                       <Route path="/checkout" element={<Checkout />} />

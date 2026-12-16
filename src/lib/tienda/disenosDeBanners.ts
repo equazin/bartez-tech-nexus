@@ -36,6 +36,12 @@ export const DISENOS_DE_BANNERS: DisenoDeBanner[] = [
   disenio("hotsale", "Hot Sale", "Eventos", "/ofertas"),
   disenio("clases", "Vuelta a clases", "Eventos", "/notebooks"),
   disenio("fiestas", "Regalos de tecnología", "Eventos", "/perifericos"),
+  // Fiestas 2026 (pedido de Nico del 16/12/2026): las cinco llevan a la guía de regalos.
+  disenio("fiestas-navidad", "Regalos que se prenden", "Eventos", "/regalos"),
+  disenio("fiestas-presupuesto", "Un regalo para cada presupuesto", "Eventos", "/regalos"),
+  disenio("fiestas-cuotas", "Regalá en 6 cuotas sin interés", "Eventos", "/regalos"),
+  disenio("fiestas-anio-nuevo", "Año nuevo, setup nuevo", "Eventos", "/regalos"),
+  disenio("fiestas-reyes", "Los Reyes también juegan", "Eventos", "/regalos?para=juega"),
   disenio("padre", "Día del Padre", "Eventos", "/monitores"),
   disenio("marca-logitech", "Logitech G", "Marcas", "/buscar?q=Logitech"),
   disenio("marca-nvidia", "NVIDIA GeForce RTX", "Marcas", "/buscar?q=GeForce"),

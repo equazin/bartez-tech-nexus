@@ -10,6 +10,7 @@ import { alternarComparacion, useComparador } from "@/lib/tienda/comparador";
 import { datosClave } from "@/lib/tienda/ficha";
 import { cn } from "@/lib/utils";
 import { partesDelPrecioDeTarjeta } from "./Precio";
+import { IdeaDeRegalo } from "./Fiestas";
 
 export function EstadoDeStock({ producto, className }: { producto: Pick<ProductoPublico, "hay_stock" | "pocas_unidades">; className?: string }) {
   if (!producto.hay_stock) return <span className={cn("text-[13px] text-muted-foreground", className)}>Sin stock</span>;
@@ -120,6 +121,7 @@ export function TarjetaProducto({ producto, conComparar = false, className }: Pr
           )}
           {producto.pocas_unidades && producto.hay_stock && <span className="rounded-chip bg-background px-2 py-1 text-[11px] font-bold">Últimas unidades</span>}
         </div>
+        <IdeaDeRegalo productoId={producto.id} />
       </div>
 
       {/* Cada fila va siempre, aunque esté vacía: si faltara una, las de abajo se correrían a la fila de otra parte. */}

@@ -56,12 +56,18 @@ const RESERVADOS = new Set([
   "checkout", "compra", "seguimiento", "arrepentimiento", "ayuda", "terminos", "privacidad", "garantias", "sistema-de-diseno",
   "quienes-somos", "nosotros", "contacto",
   "clientes", "portal", "cart", "sitemap.xml", "robots.txt", "favicon.ico", "favicon.svg", "site.webmanifest",
-  "aplicacion", "ofertas", "nuevos-ingresos", "arma-tu-pc", "comparar", "cuenta", "opinar", "opiniones",
+  "aplicacion", "ofertas", "nuevos-ingresos", "arma-tu-pc", "comparar", "cuenta", "opinar", "opiniones", "regalos",
 ]);
 // Páginas fijas con contenido público: los mismos títulos y descripciones que pone la aplicación.
 const PAGINAS_FIJAS = [
   { ruta: "/ofertas", titulo: "Ofertas", descripcion: "Productos con precio rebajado: ves el precio anterior tachado y el precio final con IVA." },
   { ruta: "/nuevos-ingresos", titulo: "Nuevos ingresos", descripcion: "Lo último que entró al catálogo." },
+  // La misma descripción que src/pages/tienda/Regalos.tsx: si cambia una, cambiar la otra.
+  {
+    ruta: "/regalos",
+    titulo: "Guía de regalos",
+    descripcion: "Ideas con precio final, ordenadas por presupuesto. Elegí cuánto querés gastar y regalá en 6 cuotas sin interés.",
+  },
   {
     ruta: "/arma-tu-pc",
     titulo: "Armá tu PC",
