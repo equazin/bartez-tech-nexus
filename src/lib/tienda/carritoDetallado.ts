@@ -117,6 +117,8 @@ export function useCarritoDetallado() {
     itemsDeEnvio,
     claveDeEnvio,
     cargando,
+    /** Si ya se leyeron de la tienda todos los productos del carrito (estén o no publicados). */
+    todoLeido,
     problemas,
     listoParaComprar: lineas.length > 0 && todoLeido && problemas.length === 0 && !cargando,
   };
