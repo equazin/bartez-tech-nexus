@@ -14,7 +14,7 @@ const CUENTAS: {
   googleAds: { id: string; compra: string } | null;
   pixelDeMeta: string | null;
 } = {
-  etiquetaDeGoogle: "GTM-T8QHTQQ9",
+  etiquetaDeGoogle: "GTM-N6PN455G",
   analytics: "G-7NED1ZZ7HY",
   googleAds: { id: "AW-18558961251", compra: "2YTPCOmKgLMdEOOMzZFF" },
   pixelDeMeta: "1942363966741671",
