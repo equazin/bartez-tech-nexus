@@ -1,7 +1,11 @@
-import { Copy } from "lucide-react";
+import { useState } from "react";
+import { Copy, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { LineaDeDespachoDirecto, PedidoDeLaTienda } from "@/lib/api/pagos";
+import { PedirANewBytes } from "./PedirANewBytes";
+
+const esNewBytes = (proveedor: string) => proveedor.toLowerCase().replace(/\s+/g, "") === "newbytes";
 
 /** El texto para cargar el pedido en el sitio del mayorista: productos, cliente y dirección. */
 function textoParaElMayorista(pedido: PedidoDeLaTienda, lineas: LineaDeDespachoDirecto[]): string {
@@ -24,10 +28,22 @@ function textoParaElMayorista(pedido: PedidoDeLaTienda, lineas: LineaDeDespachoD
 
 /**
  * Ventas › Pagos: en un pedido con productos que despacha un mayorista directo (New Bytes, con Entregar),
- * qué líneas pedirle y los datos del cliente listos para copiar en su sitio. El pedido al mayorista es a
- * mano por ahora (decisión de Nico del 3/11/2026).
+ * qué líneas pedirle y los datos del cliente listos para copiar en su sitio. A New Bytes, además, el administrador
+ * le puede hacer la compra desde acá, con envío directo al comprador, después de confirmarla (decisión de Nico del
+ * 17/12/2026; antes era siempre a mano, decisión del 3/11/2026).
  */
-export function DespachoDirecto({ pedido, lineas }: { pedido: PedidoDeLaTienda; lineas: LineaDeDespachoDirecto[] }) {
+export function DespachoDirecto({
+  pedido,
+  lineas,
+  puedeComprar = false,
+  alPedir,
+}: {
+  pedido: PedidoDeLaTienda;
+  lineas: LineaDeDespachoDirecto[];
+  puedeComprar?: boolean;
+  alPedir?: () => void;
+}) {
+  const [comprando, setComprando] = useState(false);
   if (lineas.length === 0) return null;
   const porProveedor = new Map<string, LineaDeDespachoDirecto[]>();
   for (const linea of lineas) porProveedor.set(linea.proveedor, [...(porProveedor.get(linea.proveedor) ?? []), linea]);
@@ -49,10 +65,18 @@ export function DespachoDirecto({ pedido, lineas }: { pedido: PedidoDeLaTienda; 
         <div key={proveedor} className="space-y-2 rounded-xl border border-border bg-secondary/50 p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-bold">Lo despacha {proveedor}</p>
-            <Button type="button" size="sm" variant="outline" className="gap-2" onClick={() => copiar(proveedor, suyas)}>
-              <Copy className="h-4 w-4" aria-hidden />
-              Copiar datos para {proveedor}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {puedeComprar && listoParaPedir && esNewBytes(proveedor) && (
+                <Button type="button" size="sm" className="gap-2" onClick={() => setComprando(true)}>
+                  <ShoppingCart className="h-4 w-4" aria-hidden />
+                  Pedir a New Bytes
+                </Button>
+              )}
+              <Button type="button" size="sm" variant="outline" className="gap-2" onClick={() => copiar(proveedor, suyas)}>
+                <Copy className="h-4 w-4" aria-hidden />
+                Copiar datos para {proveedor}
+              </Button>
+            </div>
           </div>
           <ul className="space-y-0.5">
             {suyas.map((l, i) => (
@@ -64,11 +88,16 @@ export function DespachoDirecto({ pedido, lineas }: { pedido: PedidoDeLaTienda; 
           </ul>
           <p className="text-xs text-muted-foreground">
             {listoParaPedir
-              ? `Cargá este pedido en el sitio de ${proveedor} con la dirección del cliente para que lo despache.`
+              ? puedeComprar && esNewBytes(proveedor)
+                ? "Pedíselo con el botón, que te muestra la compra antes de hacerla, o cargalo a mano en su sitio con la dirección del cliente."
+                : `Cargá este pedido en el sitio de ${proveedor} con la dirección del cliente para que lo despache.`
               : `Se le pide a ${proveedor} cuando el pedido esté pagado.`}
           </p>
         </div>
       ))}
+      {puedeComprar && (
+        <PedirANewBytes orderId={pedido.id} abierto={comprando} alCerrar={() => setComprando(false)} alPedir={() => alPedir?.()} />
+      )}
     </>
   );
 }

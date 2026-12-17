@@ -165,7 +165,7 @@ export function PagosTab() {
                     </ul>
                   )}
 
-                  <DespachoDirecto pedido={pedido} lineas={despachosPorPedido.get(pedido.id) ?? []} />
+                  <DespachoDirecto pedido={pedido} lineas={despachosPorPedido.get(pedido.id) ?? []} puedeComprar={isAdmin} />
 
                   {pedido.notes && <p className="text-sm text-muted-foreground">{pedido.notes}</p>}
 

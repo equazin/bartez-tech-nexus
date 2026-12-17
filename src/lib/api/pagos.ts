@@ -107,3 +107,42 @@ export const guardarConfiguracionDePagos = (cambios: {
 }) =>
   llamarPagos<ConfiguracionDePagos>("configuracion", { method: "PATCH", body: cambios });
 export const vencerPendientes = () => llamarPagos<{ vencidos: number; aviso?: string }>("vencer", { method: "POST" });
+
+// ── Compra a New Bytes con envío directo al comprador (solo administradores) ──
+
+export interface OpcionDeEnvioNewBytes {
+  id: number;
+  nombre: string;
+  costo: number | null;
+  dias: number | null;
+  estimado: string | null;
+  dropshipping: boolean | null;
+}
+
+export interface MedioDePagoNewBytes {
+  id: number;
+  nombre: string;
+  interes: number;
+}
+
+export interface CompraNewBytesPreparada {
+  /** apagado: se ve pero no se compra; prueba: entorno de prueba de New Bytes; produccion: compra real. */
+  modo: "apagado" | "prueba" | "produccion";
+  puede_comprar: boolean;
+  motivos: string[];
+  avisos: string[];
+  hay_que_revisar: boolean;
+  pedido: { id: number; order_number: string; comprador: string | null; direccion: string; envio_cobrado: number | null };
+  lineas: Array<{ nombre: string; sku: string | null; cantidad: number; id_del_mayorista: string | null; cobrado: number | null; costo: number | null }>;
+  envios: OpcionDeEnvioNewBytes[];
+  medios: MedioDePagoNewBytes[];
+}
+
+export const prepararCompraNewBytes = (orderId: number) =>
+  llamarPagos<CompraNewBytesPreparada>("nb-preparar", { method: "POST", body: { order_id: orderId } });
+
+export const comprarANewBytes = (datos: { order_id: number; envio_id: number; medio_de_pago_id: number; revisado?: boolean }) =>
+  llamarPagos<{ resultado: "pedido"; modo: "prueba" | "produccion"; envio: OpcionDeEnvioNewBytes; respuesta: unknown }>("nb-comprar", {
+    method: "POST",
+    body: datos,
+  });

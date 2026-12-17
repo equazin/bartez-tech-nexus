@@ -9,7 +9,10 @@
  * (weightAverage en gramos; widthAverage, lengthAverage y highAverage en milímetros).
  */
 
-const NB_API = "https://api.nb.com.ar/v1";
+/** La API de producción: el catálogo y las descripciones salen siempre de acá. */
+export const NB_API_PRODUCCION = "https://api.nb.com.ar/v1";
+/** El entorno de prueba de New Bytes: mismas rutas, sin pedidos reales. */
+export const NB_API_PRUEBA = "https://api-nb-dev.blu.net.ar/v1";
 const ESPERA_LOGIN_MS = 15_000;
 const ESPERA_CATALOGO_MS = 40_000;
 const VIGENCIA_DEL_TOKEN_MS = 45 * 60_000;
@@ -49,7 +52,8 @@ export interface CamposDeNewBytes {
   lead_time_days: number;
 }
 
-let tokenGuardado: { token: string; vence: number } | null = null;
+// Un token por API (producción y prueba no comparten).
+const tokensGuardados = new Map<string, { token: string; vence: number }>();
 
 export function hayCredencialesDeNewBytes(): boolean {
   return Boolean(process.env.NB_API_USER?.trim() && process.env.NB_API_PASSWORD?.trim());
@@ -61,10 +65,11 @@ const numero = (valor: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-async function pedirToken(): Promise<string> {
-  if (tokenGuardado && tokenGuardado.vence > Date.now()) return tokenGuardado.token;
+async function pedirToken(base: string): Promise<string> {
+  const guardado = tokensGuardados.get(base);
+  if (guardado && guardado.vence > Date.now()) return guardado.token;
   if (!hayCredencialesDeNewBytes()) throw new Error("Faltan NB_API_USER y NB_API_PASSWORD en Vercel.");
-  const respuesta = await fetch(`${NB_API}/auth/login`, {
+  const respuesta = await fetch(`${base}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user: process.env.NB_API_USER?.trim(), password: process.env.NB_API_PASSWORD?.trim(), mode: "api" }),
@@ -73,7 +78,7 @@ async function pedirToken(): Promise<string> {
   if (!respuesta.ok) throw new Error(`New Bytes no aceptó el ingreso (${respuesta.status}). Revisá el usuario y la contraseña.`);
   const json = (await respuesta.json().catch(() => ({}))) as { token?: unknown };
   if (typeof json.token !== "string" || !json.token) throw new Error("New Bytes no devolvió el token de ingreso.");
-  tokenGuardado = { token: json.token, vence: Date.now() + VIGENCIA_DEL_TOKEN_MS };
+  tokensGuardados.set(base, { token: json.token, vence: Date.now() + VIGENCIA_DEL_TOKEN_MS });
   return json.token;
 }
 
@@ -89,17 +94,45 @@ export function productosDe(payload: unknown): ProductoNewBytes[] {
 }
 
 async function conToken(ruta: string, espera: number): Promise<Response> {
+  return pedirANewBytes(ruta, { espera });
+}
+
+/**
+ * Una consulta a New Bytes con el token. Si el token venció (401), pide otro y reintenta una vez.
+ * El cuerpo va como JSON. Cuidado al reintentar compras: el 401 llega antes de procesar nada.
+ */
+export async function pedirANewBytes(
+  ruta: string,
+  {
+    metodo = "GET",
+    cuerpo,
+    espera = ESPERA_LOGIN_MS,
+    base = NB_API_PRODUCCION,
+  }: { metodo?: "GET" | "POST" | "PATCH" | "DELETE"; cuerpo?: unknown; espera?: number; base?: string } = {},
+): Promise<Response> {
   const pedir = async () =>
-    fetch(`${NB_API}${ruta}`, {
-      headers: { Authorization: `Bearer ${await pedirToken()}`, "Content-Type": "application/json" },
+    fetch(`${base}${ruta}`, {
+      method: metodo,
+      headers: { Authorization: `Bearer ${await pedirToken(base)}`, "Content-Type": "application/json" },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(espera),
     });
   let respuesta = await pedir();
   if (respuesta.status === 401) {
-    tokenGuardado = null;
+    tokensGuardados.delete(base);
     respuesta = await pedir();
   }
   return respuesta;
+}
+
+/** El token de ingreso, para las consultas que no pasan por fetch (un GET con cuerpo). */
+export async function tokenDeNewBytes(base: string = NB_API_PRODUCCION): Promise<string> {
+  return pedirToken(base);
+}
+
+/** Para las pruebas: olvida el token guardado. */
+export function olvidarTokenDeNewBytes(): void {
+  tokensGuardados.clear();
 }
 
 /** La respuesta cruda del catálogo, para reenviarla al panel sin esperar a leerla entera. */

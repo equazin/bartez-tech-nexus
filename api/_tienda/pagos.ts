@@ -8,6 +8,20 @@ import { avisarAlComprador, avisarDespues, esTipoDeAviso, estadoDelMail } from "
 import { cobroEnLinea, codigoDelAviso, codigoDelAvisoValido, medioConfigurado, type CobroEnLinea } from "../_shared/cobros.js";
 import { cuotasDeLaPreferencia, esDeMercadoPago, MEDIOS_DE_LA_TIENDA, NOMBRE_DEL_PROVEEDOR, proveedorDelMedio, type ProveedorDePago } from "../_shared/medios.js";
 import { listarCompradores } from "./compradores.js";
+import {
+  baseDeCompras,
+  comprarConDropshipping,
+  cotizarDropshipping,
+  direccionParaNewBytes,
+  ErrorDeNewBytes,
+  mediosDePagoDeNewBytes,
+  modoDeCompras,
+  motivoParaNoComprar,
+  estadoPorIntento,
+  type DireccionDelPedido,
+  type IntentoDeCompra,
+  type ModoDeCompras,
+} from "../_shared/newBytesCompras.js";
 
 /**
  * Pagos de la tienda.
@@ -26,6 +40,11 @@ import { listarCompradores } from "./compradores.js";
  *   GET   ?recurso=compradores                  panel: quién compró, con sus compras, sus puntos y los mails que recibió
  *   GET/PATCH ?recurso=configuracion           admin: cuenta bancaria, medios activos, margen por medio y plazo de vencimiento
  *   GET/POST ?recurso=vencer                    admin o cron: vence los pedidos pendientes que pasaron el plazo
+ *   POST  ?recurso=nb-preparar {order_id}       admin: lo que se le pediría a New Bytes (productos, envíos con
+ *                                               dropshipping y medios de pago), sin tocar la cuenta de New Bytes
+ *   POST  ?recurso=nb-comprar {order_id, envio_id, medio_de_pago_id, revisado?}
+ *                                               admin: hace la compra a New Bytes con envío directo al comprador.
+ *                                               Solo con NB_COMPRAS=prueba o produccion; nunca dos veces el mismo pedido
  */
 
 export const config = { maxDuration: 30 };
@@ -163,6 +182,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return await configuracion(req, res);
       case "vencer":
         return await vencer(req, res);
+      case "nb-preparar":
+        return await prepararCompraNewBytes(req, res);
+      case "nb-comprar":
+        return await comprarANewBytes(req, res);
       default:
         return fail(res, "Recurso desconocido", 404);
     }
@@ -760,4 +783,222 @@ async function vencer(req: VercelRequest, res: VercelResponse) {
   const { data, error } = await getSupabaseAdmin().rpc("tienda_vencer_pendientes");
   if (error) throw new Error(error.message);
   return ok(res, { vencidos: Number(data ?? 0), horas, horas_mercadopago: horasDeMercadoPago });
+}
+
+// ── Panel: la compra a New Bytes con envío directo al comprador ─────────────
+// Decisión de Nico del 17/12/2026: el panel arma la compra y sale recién cuando él la confirma. Cada intento queda en
+// activity_logs (nb_compra_iniciada → nb_compra_hecha, nb_compra_fallida o nb_compra_dudosa) con el modo (prueba o
+// produccion), y eso impide pedir dos veces el mismo pedido.
+
+const ESTADOS_PARA_PEDIR = new Set(["pagado", "preparando"]);
+
+interface PedidoParaNewBytes {
+  id: number;
+  order_number: string;
+  status: string;
+  comprador_nombre: string | null;
+  comprador_email: string | null;
+  comprador_telefono: string | null;
+  direccion_envio: DireccionDelPedido | null;
+  shipping_cost: number | null;
+}
+
+interface LineaParaNewBytes {
+  nombre: string;
+  sku: string | null;
+  cantidad: number;
+  id_del_mayorista: string | null;
+  cobrado: number | null;
+  costo: number | null;
+}
+
+async function datosParaNewBytes(orderId: number): Promise<{ pedido: PedidoParaNewBytes; lineas: LineaParaNewBytes[] } | null> {
+  const supabase = getSupabaseAdmin();
+  const { data: pedido, error } = await supabase
+    .from("orders")
+    .select("id, order_number, status, comprador_nombre, comprador_email, comprador_telefono, direccion_envio, shipping_cost")
+    .eq("id", orderId)
+    .eq("origen", "tienda")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!pedido) return null;
+  const { data: proveedores, error: errorProveedores } = await supabase.from("suppliers").select("id, name");
+  if (errorProveedores) throw new Error(errorProveedores.message);
+  const newBytes = ((proveedores ?? []) as Array<{ id: string; name: string }>).find((p) => p.name.toLowerCase().replace(/\s+/g, "") === "newbytes");
+  if (!newBytes) return { pedido: pedido as PedidoParaNewBytes, lineas: [] };
+  const { data: filas, error: errorLineas } = await supabase
+    .from("order_items")
+    .select("product_id, name, sku, quantity, total_price, costo_pesos")
+    .eq("order_id", orderId)
+    .eq("despacha_proveedor_id", newBytes.id);
+  if (errorLineas) throw new Error(errorLineas.message);
+  const lineas = (filas ?? []) as Array<{ product_id: number | null; name: string; sku: string | null; quantity: number; total_price: number | null; costo_pesos: number | null }>;
+  const productos = [...new Set(lineas.map((l) => l.product_id).filter((id): id is number => id !== null))];
+  const { data: externos } = productos.length
+    ? await supabase.from("product_suppliers").select("product_id, external_id").eq("supplier_id", newBytes.id).in("product_id", productos)
+    : { data: [] };
+  const codigo = new Map(((externos ?? []) as Array<{ product_id: number; external_id: string | null }>).map((e) => [e.product_id, e.external_id]));
+  return {
+    pedido: pedido as PedidoParaNewBytes,
+    lineas: lineas.map((l) => ({
+      nombre: l.name,
+      sku: l.sku,
+      cantidad: l.quantity,
+      id_del_mayorista: l.product_id ? (codigo.get(l.product_id) ?? null) : null,
+      cobrado: l.total_price === null ? null : Number(l.total_price),
+      costo: l.costo_pesos === null ? null : Number(l.costo_pesos) * l.quantity,
+    })),
+  };
+}
+
+/** Lo que impide pedirle este pedido a New Bytes, o la lista vacía. */
+function impedimentos(pedido: PedidoParaNewBytes, lineas: LineaParaNewBytes[]): string[] {
+  const motivos: string[] = [];
+  if (!ESTADOS_PARA_PEDIR.has(pedido.status)) motivos.push(`El pedido está "${pedido.status}": se le pide a New Bytes cuando está pagado.`);
+  if (lineas.length === 0) motivos.push("Este pedido no tiene productos que despache New Bytes.");
+  const sinCodigo = lineas.filter((l) => !/^\d+$/.test(l.id_del_mayorista ?? ""));
+  if (sinCodigo.length) motivos.push(`Falta el código de New Bytes de: ${sinCodigo.map((l) => l.nombre).join(", ")}.`);
+  if (pedido.direccion_envio?.opcion === "sucursal") motivos.push("El comprador eligió retirar en una sucursal del transporte: New Bytes envía a domicilio. Cargalo a mano.");
+  const direccion = direccionParaNewBytes(pedido.direccion_envio, pedido.comprador_telefono);
+  if ("faltan" in direccion) motivos.push(`Faltan datos del envío: ${direccion.faltan.join(", ")}.`);
+  if (!pedido.comprador_nombre?.trim() || !pedido.comprador_email?.trim()) motivos.push("Faltan el nombre o el email del comprador.");
+  return motivos;
+}
+
+/** El último intento de compra a New Bytes de este pedido en este modo (prueba y producción no se mezclan). */
+async function ultimoIntento(orderId: number, modo: ModoDeCompras): Promise<IntentoDeCompra | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("activity_logs")
+    .select("action, created_at, metadata")
+    .eq("entity_type", "order")
+    .eq("entity_id", String(orderId))
+    .in("action", ["nb_compra_iniciada", "nb_compra_hecha", "nb_compra_fallida", "nb_compra_dudosa"])
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as IntentoDeCompra[]).find((i) => i.metadata?.modo === modo) ?? null;
+}
+
+async function prepararCompraNewBytes(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
+  const { admin } = await quienPide(req);
+  if (!admin) return fail(res, "Solo para administradores", 403);
+  res.setHeader("Cache-Control", "no-store");
+  const orderId = Number((req.body ?? {}).order_id);
+  if (!Number.isInteger(orderId)) return fail(res, "Falta el pedido.");
+  const datos = await datosParaNewBytes(orderId);
+  if (!datos) return fail(res, "No existe ese pedido.", 404);
+  const { pedido, lineas } = datos;
+  const modo = modoDeCompras();
+  const base = baseDeCompras(modo);
+  const motivos = impedimentos(pedido, lineas);
+  const intento = await ultimoIntento(orderId, modo);
+  const estado = estadoPorIntento(intento);
+  if (estado === "hecha") motivos.unshift("Este pedido ya se le pidió a New Bytes.");
+
+  const avisos: string[] = [];
+  let envios: Awaited<ReturnType<typeof cotizarDropshipping>>["opciones"] = [];
+  let medios: Awaited<ReturnType<typeof mediosDePagoDeNewBytes>> = [];
+  if (motivos.length === 0) {
+    const direccion = direccionParaNewBytes(pedido.direccion_envio, pedido.comprador_telefono);
+    const cp = "direccion" in direccion ? direccion.direccion.codigoPostal : "";
+    const items = lineas.map((l) => ({ productId: Number(l.id_del_mayorista), cantidad: l.cantidad }));
+    const [cotizacion, leidos] = await Promise.allSettled([cotizarDropshipping(base, items, cp), mediosDePagoDeNewBytes(base)]);
+    if (cotizacion.status === "fulfilled") {
+      const conDato = cotizacion.value.opciones.some((o) => o.dropshipping !== null);
+      envios = conDato ? cotizacion.value.opciones.filter((o) => o.dropshipping === true) : cotizacion.value.opciones;
+      if (envios.length === 0) motivos.push("New Bytes no ofrece envío con dropshipping a ese código postal para estos productos.");
+      if (cotizacion.value.estimada) avisos.push("New Bytes marca la cotización del envío como estimada.");
+    } else {
+      motivos.push(cotizacion.reason instanceof Error ? cotizacion.reason.message : "No se pudo cotizar el envío en New Bytes.");
+    }
+    if (leidos.status === "fulfilled") {
+      medios = leidos.value.filter((m) => !m.soloRetiro);
+      if (medios.length === 0) motivos.push("New Bytes no ofrece medios de pago para una compra con envío.");
+    } else {
+      motivos.push(leidos.reason instanceof Error ? leidos.reason.message : "No se pudieron leer los medios de pago de New Bytes.");
+    }
+  }
+  if (estado === "revisar") {
+    avisos.push(
+      intento?.action === "nb_compra_dudosa"
+        ? "El último intento no terminó claro: puede que New Bytes haya tomado la compra. Revisá tus pedidos en nb.com.ar antes de repetirla."
+        : "Hay un intento anterior sin resultado. Revisá tus pedidos en nb.com.ar antes de repetirla.",
+    );
+  }
+  const motivoModo = motivoParaNoComprar(modo, base);
+  const d = pedido.direccion_envio ?? {};
+  return ok(res, {
+    modo,
+    puede_comprar: motivos.length === 0 && motivoModo === null,
+    motivos: motivoModo && motivos.length === 0 ? [motivoModo] : motivos,
+    avisos,
+    hay_que_revisar: estado === "revisar",
+    pedido: {
+      id: pedido.id,
+      order_number: pedido.order_number,
+      comprador: pedido.comprador_nombre,
+      direccion: [[d.calle, d.numero, d.piso].filter(Boolean).join(" "), d.localidad, d.provincia, d.codigo_postal ? `CP ${d.codigo_postal}` : null].filter(Boolean).join(", "),
+      envio_cobrado: pedido.shipping_cost === null ? null : Number(pedido.shipping_cost),
+    },
+    lineas,
+    envios,
+    medios,
+  });
+}
+
+async function comprarANewBytes(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
+  const { admin, userId } = await quienPide(req);
+  if (!admin) return fail(res, "Solo para administradores", 403);
+  res.setHeader("Cache-Control", "no-store");
+  const cuerpo = (req.body ?? {}) as { order_id?: unknown; envio_id?: unknown; medio_de_pago_id?: unknown; revisado?: unknown };
+  const orderId = Number(cuerpo.order_id);
+  const envioId = Number(cuerpo.envio_id);
+  const medioId = Number(cuerpo.medio_de_pago_id);
+  if (!Number.isInteger(orderId) || !Number.isInteger(envioId) || !Number.isInteger(medioId)) return fail(res, "Faltan el pedido, el envío o el medio de pago.");
+
+  const modo = modoDeCompras();
+  const base = baseDeCompras(modo);
+  const motivoModo = motivoParaNoComprar(modo, base);
+  if (motivoModo) return fail(res, motivoModo, 409);
+  if (excedeLaTasa(`nb-comprar:${orderId}`, 2)) return fail(res, "Esperá un minuto antes de volver a intentar.", 429);
+
+  const datos = await datosParaNewBytes(orderId);
+  if (!datos) return fail(res, "No existe ese pedido.", 404);
+  const { pedido, lineas } = datos;
+  const motivos = impedimentos(pedido, lineas);
+  if (motivos.length) return fail(res, motivos[0], 409);
+  const estado = estadoPorIntento(await ultimoIntento(orderId, modo));
+  if (estado === "hecha") return fail(res, "Este pedido ya se le pidió a New Bytes.", 409);
+  if (estado === "revisar" && cuerpo.revisado !== true) return fail(res, "Hay un intento anterior sin resultado claro. Revisá tus pedidos en nb.com.ar y confirmá que no salió antes de repetirla.", 409);
+
+  const direccion = direccionParaNewBytes(pedido.direccion_envio, pedido.comprador_telefono);
+  if (!("direccion" in direccion)) return fail(res, "Faltan datos del envío.", 409);
+  const items = lineas.map((l) => ({ productId: Number(l.id_del_mayorista), cantidad: l.cantidad }));
+  const base_metadata = { modo, envio_id: envioId, medio_de_pago_id: medioId, items };
+  await registrarActividad(userId, "nb_compra_iniciada", String(orderId), base_metadata);
+  try {
+    const hecha = await comprarConDropshipping({
+      base,
+      items,
+      direccion: direccion.direccion,
+      comprador: { nombre: (pedido.comprador_nombre ?? "").trim(), email: (pedido.comprador_email ?? "").trim() },
+      medioDePagoId: medioId,
+      envioId,
+      nota: `Teqo ${pedido.order_number}`,
+    });
+    await registrarActividad(userId, "nb_compra_hecha", String(orderId), {
+      ...base_metadata,
+      envio: hecha.envio,
+      direccion_id: hecha.direccionId,
+      respuesta: hecha.respuesta,
+    });
+    return ok(res, { resultado: "pedido", modo, envio: hecha.envio, respuesta: hecha.respuesta });
+  } catch (e: unknown) {
+    const mensaje = e instanceof Error ? e.message : "Error inesperado";
+    const dudosa = e instanceof ErrorDeNewBytes && e.paso === "procesar la compra";
+    await registrarActividad(userId, dudosa ? "nb_compra_dudosa" : "nb_compra_fallida", String(orderId), { ...base_metadata, error: mensaje });
+    return fail(res, mensaje, dudosa ? 502 : 409);
+  }
 }
