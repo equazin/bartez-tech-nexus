@@ -8,7 +8,8 @@
  *   POST /miCuenta/shippingAddress                     dirección del comprador → addressId (idDirCli)
  *   GET  /carrito/calcularEnvioPara/{cp}/{idDir}       envíos posibles y datos del bulto
  *   POST /carrito/process                              la compra: dropShipping true y dpPayload {clientName, clientEmail}
- * Para mostrar la compra antes de hacerla, sin tocar la cuenta: GET /dropshipping/shippingQuote?postalCode=
+ * Para mostrar la compra antes de hacerla, sin tocar la cuenta: POST /dropshipping/shippingQuote?postalCode=
+ * (la documentación dice GET, pero New Bytes responde 404 a GET; si POST tampoco existe se prueba GET con cuerpo)
  * (con cuerpo {items}) y GET /carrito/mediosDePago.
  *
  * Seguridad (decisión de Nico del 17/12/2026: el pedido sale recién cuando él confirma en el panel):
@@ -18,7 +19,7 @@
  */
 import { request } from "node:https";
 
-import { NB_API_PRODUCCION, NB_API_PRUEBA, pedirANewBytes, tokenDeNewBytes } from "./newBytesServidor.js";
+import { NB_API_PRODUCCION, NB_API_PRUEBA, olvidarTokenDeNewBytes, pedirANewBytes, tokenDeNewBytes } from "./newBytesServidor.js";
 
 const ESPERA_MS = 20_000;
 const ESPERA_COMPRA_MS = 45_000;
@@ -133,7 +134,7 @@ function paqueteDe(valor: unknown): PaqueteNb | null {
   return { weightKg: peso, sizeCm: medidas, amount: Math.max(1, Math.round(numeroONulo(p.amount) ?? 1)) };
 }
 
-/** GET /dropshipping/shippingQuote: {estimated, quotes[{carrierId, carrierName, total, deliveryEstimate, deliveryDays, dropshippingEnabled}], package}. */
+/** POST /dropshipping/shippingQuote: {estimated, quotes[{carrierId, carrierName, total, deliveryEstimate, deliveryDays, dropshippingEnabled}], package}. */
 export function leerCotizacionDropshipping(json: unknown): { opciones: OpcionDeEnvioNb[]; paquete: PaqueteNb | null; estimada: boolean } {
   const raiz = esObjeto(json) && esObjeto(json.data) ? json.data : json;
   const opciones = lista(raiz, ["quotes", "cotizacion"]).flatMap((q) => {
@@ -303,12 +304,12 @@ export class ErrorDeNewBytes extends Error {
 }
 
 /** Un GET con cuerpo JSON (lo pide la cotización de dropshipping); fetch no lo permite. */
-function getConCuerpo(url: string, token: string, cuerpo: unknown, espera: number): Promise<{ status: number; cuerpo: unknown }> {
+function pedirConCuerpo(metodo: "GET" | "POST", url: string, token: string, cuerpo: unknown, espera: number): Promise<{ status: number; cuerpo: unknown }> {
   return new Promise((resolver, rechazar) => {
     const datos = Buffer.from(JSON.stringify(cuerpo));
     const pedido = request(
       url,
-      { method: "GET", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Length": datos.length }, timeout: espera },
+      { method: metodo, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Length": datos.length }, timeout: espera },
       (respuesta) => {
         const partes: Buffer[] = [];
         respuesta.on("data", (parte: Buffer) => partes.push(parte));
@@ -339,8 +340,17 @@ export interface ItemParaNewBytes {
 export async function cotizarDropshipping(base: string, items: ItemParaNewBytes[], codigoPostal: string) {
   const url = `${base}/dropshipping/shippingQuote?postalCode=${encodeURIComponent(codigoPostal)}`;
   const cuerpo = { items: items.map((i) => ({ itemId: i.productId, quantity: i.cantidad })) };
-  let r = await getConCuerpo(url, await tokenDeNewBytes(base), cuerpo, ESPERA_MS);
-  if (r.status === 401) r = await getConCuerpo(url, await tokenDeNewBytes(base), cuerpo, ESPERA_MS);
+  const intentar = async (metodo: "GET" | "POST") => {
+    let r = await pedirConCuerpo(metodo, url, await tokenDeNewBytes(base), cuerpo, ESPERA_MS);
+    if (r.status === 401) {
+      olvidarTokenDeNewBytes();
+      r = await pedirConCuerpo(metodo, url, await tokenDeNewBytes(base), cuerpo, ESPERA_MS);
+    }
+    return r;
+  };
+  // La documentación dice GET, pero en producción GET da 404: la ruta real es POST. Si POST no existe (404/405), GET.
+  let r = await intentar("POST");
+  if (r.status === 404 || r.status === 405) r = await intentar("GET");
   if (r.status < 200 || r.status >= 300) {
     const extra = detalle(r.cuerpo);
     throw new ErrorDeNewBytes(`New Bytes respondió ${r.status} al cotizar el envío${extra ? `: ${extra}` : "."}`, "cotizar");
